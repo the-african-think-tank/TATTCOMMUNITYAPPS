@@ -251,7 +251,7 @@ export default function AdminDashboardOverview() {
                     <div className="divide-y divide-border">
                         {activities.length === 0 ? (
                             <div className="p-8 text-center text-sm font-medium text-tatt-gray">No new activity detected.</div>
-                        ) : activities.map((act: any, idx: number) => (
+                        ) : activities.map((act, idx) => (
                             <div 
                                 key={idx} 
                                 onClick={() => router.push(act.type === 'MODERATION_FLAG' ? '/admin/feed-moderation' : '/admin/membership-center')}
@@ -298,7 +298,7 @@ export default function AdminDashboardOverview() {
                                     </tr>
                                 </thead>
                                 <tbody className="divide-y divide-border">
-                                    {moderationItems.map((item: any) => (
+                                    {moderationItems.map((item) => (
                                         <tr key={item.id} className="hover:bg-background/20 transition-colors group">
                                             <td className="px-6 py-4">
                                                 <div className="flex items-center gap-3">
