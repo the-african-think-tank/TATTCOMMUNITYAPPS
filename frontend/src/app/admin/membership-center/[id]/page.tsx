@@ -63,11 +63,11 @@ export default function EditMembershipPlanPage() {
         yearlyDiscountPercent: "15",
         eventDiscountPercent: 25,
         accessControls: [
-            { title: 'Free Vendor Tables', subtitle: 'Exhibition and sales opportunities', enabled: false },
-            { title: 'Pitch Event Access', subtitle: 'Priority invitation to funding sessions', enabled: false },
-            { title: 'Talent Access', subtitle: 'Recruitment and networking priority', enabled: false },
-            { title: 'TATT-U Job Board', subtitle: 'Exclusive Talent Matchmaking', enabled: false },
-            { title: 'Premium Resource Library', subtitle: 'Research, Reports & Whitepapers', enabled: true }
+            { title: 'Free vendor tables', subtitle: 'Exhibition and sales opportunities', enabled: false },
+            { title: 'Pitch event access', subtitle: 'Priority invitation to funding sessions', enabled: false },
+            { title: 'Talent access', subtitle: 'Recruitment and networking priority', enabled: false },
+            { title: 'TATT-U job Board', subtitle: 'Exclusive Talent Matchmaking', enabled: false },
+            { title: 'Premium resource library', subtitle: 'Research, Reports & Whitepapers', enabled: true }
         ]
     });
 
@@ -117,11 +117,11 @@ export default function EditMembershipPlanPage() {
                             yearlyDiscountPercent: plan.yearlyDiscountPercent?.toString() || "15",
                             eventDiscountPercent: plan.eventDiscountPercent || 25,
                             accessControls: plan.accessControls?.length > 0 ? plan.accessControls : [
-                                { title: 'Free Vendor Tables', subtitle: 'Exhibition and sales opportunities', enabled: false },
-                                { title: 'Pitch Event Access', subtitle: 'Priority invitation to funding sessions', enabled: false },
-                                { title: 'Talent Access', subtitle: 'Recruitment and networking priority', enabled: false },
-                                { title: 'TATT-U Job Board', subtitle: 'Exclusive Talent Matchmaking', enabled: false },
-                                { title: 'Premium Resource Library', subtitle: 'Research, Reports & Whitepapers', enabled: true }
+                                { title: 'Free vendor tables', subtitle: 'Exhibition and sales opportunities', enabled: false },
+                                { title: 'Pitch event access', subtitle: 'Priority invitation to funding sessions', enabled: false },
+                                { title: 'Talent access', subtitle: 'Recruitment and networking priority', enabled: false },
+                                { title: 'TATT-U job board', subtitle: 'Exclusive Talent Matchmaking', enabled: false },
+                                { title: 'Premium resource library', subtitle: 'Research, Reports & Whitepapers', enabled: true }
                             ]
                         });
                     } else {

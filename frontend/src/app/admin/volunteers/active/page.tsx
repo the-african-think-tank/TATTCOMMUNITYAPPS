@@ -19,6 +19,7 @@ import api from "@/services/api";
 import toast from "react-hot-toast";
 import { ActionDropdown } from "@/components/ui/action-dropdown";
 import { useAuth } from "@/context/auth-context";
+import { useAssignedChapterId } from "@/hooks/use-assigned-chapter-id";
 
 interface VolunteerStat {
     rating: number;
@@ -44,6 +45,7 @@ export default function ActiveVolunteersPage() {
     const router = useRouter();
     const { user } = useAuth();
     const isRegionalAdmin = user?.systemRole === 'REGIONAL_ADMIN';
+    const { chapterId: assignedChapterId, isLoading: isResolvingChapter } = useAssignedChapterId();
 
     const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
     const [loading, setLoading] = useState(true);
@@ -53,6 +55,10 @@ export default function ActiveVolunteersPage() {
     const [totalItems, setTotalItems] = useState(0);
 
     const fetchVolunteers = async () => {
+        if (!user || (isRegionalAdmin && (isResolvingChapter || !assignedChapterId))) {
+            setLoading(false);
+            return;
+        }
         setLoading(true);
         try {
             const { data } = await api.get(`/volunteers/admin/list`, {
@@ -61,7 +67,7 @@ export default function ActiveVolunteersPage() {
                     limit: 10,
                     search: search || undefined,
                     status: 'ACTIVE',
-                    chapterId: isRegionalAdmin ? user?.chapterId : undefined
+                    chapterId: isRegionalAdmin ? assignedChapterId : undefined
                 }
             });
             setVolunteers(data.data);
@@ -77,7 +83,7 @@ export default function ActiveVolunteersPage() {
 
     useEffect(() => {
         fetchVolunteers();
-    }, [page, search, isRegionalAdmin, user?.chapterId]);
+    }, [page, search, isRegionalAdmin, assignedChapterId, isResolvingChapter, user?.id]);
 
     const renderStars = (rating: number = 5) => {
         const fullStars = Math.floor(rating);

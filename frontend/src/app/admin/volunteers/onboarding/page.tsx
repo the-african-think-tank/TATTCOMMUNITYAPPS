@@ -19,6 +19,7 @@ import {
 import api from "@/services/api";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/auth-context";
+import { useAssignedChapterId } from "@/hooks/use-assigned-chapter-id";
 
 interface Volunteer {
     id: string;
@@ -38,6 +39,7 @@ export default function OnboardingPage() {
     const router = useRouter();
     const { user } = useAuth();
     const isRegionalAdmin = user?.systemRole === 'REGIONAL_ADMIN';
+    const { chapterId: assignedChapterId, isLoading: isResolvingChapter } = useAssignedChapterId();
 
     const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
     const [loading, setLoading] = useState(true);
@@ -47,6 +49,10 @@ export default function OnboardingPage() {
     const [totalItems, setTotalItems] = useState(0);
 
     const fetchVolunteers = async () => {
+        if (!user || (isRegionalAdmin && (isResolvingChapter || !assignedChapterId))) {
+            setLoading(false);
+            return;
+        }
         setLoading(true);
         try {
             const { data } = await api.get(`/volunteers/admin/list`, {
@@ -55,7 +61,7 @@ export default function OnboardingPage() {
                     limit: 10,
                     search: search || undefined,
                     status: 'TRAINING',
-                    chapterId: isRegionalAdmin ? user?.chapterId : undefined
+                    chapterId: isRegionalAdmin ? assignedChapterId : undefined
                 }
             });
             // Mocking progress for visual effect since real data isn't joined yet
@@ -76,7 +82,7 @@ export default function OnboardingPage() {
 
     useEffect(() => {
         fetchVolunteers();
-    }, [page, search, isRegionalAdmin, user?.chapterId]);
+    }, [page, search, isRegionalAdmin, assignedChapterId, isResolvingChapter, user?.id]);
 
     return (
         <div className="space-y-8 animate-in fade-in duration-500">

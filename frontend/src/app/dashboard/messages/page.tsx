@@ -86,6 +86,7 @@ const getTierBadge = (tierCode: string | undefined): { label: string; classes: s
 function CommunicationsContent() {
     const searchParams = useSearchParams();
     const tabParam = searchParams.get("tab");
+    const initConnectionId = searchParams.get("connectionId");
 
     const resolveTab = (param: string | null): Tab => {
         if (!param) return "Connections";
@@ -246,6 +247,26 @@ function CommunicationsContent() {
 
                 setPendingRequests([...incoming, ...sent]);
                 setConversations(convRes.data || []);
+
+                if (initConnectionId) {
+                    const targetConversation = (convRes.data || []).find(
+                        (conversation: Conversation) => conversation.connectionId === initConnectionId,
+                    );
+                    if (targetConversation) {
+                        setActiveTab("Messages");
+                        await handleSelectConversation(targetConversation);
+                    } else {
+                        const targetConnection = netRes.data.find(
+                            (connection: NetworkConnection) => connection.connectionId === initConnectionId,
+                        );
+                        if (targetConnection) {
+                            setActiveTab("Messages");
+                            await startConversationFromConnection(targetConnection);
+                        } else {
+                            toast.error("That conversation is no longer available.");
+                        }
+                    }
+                }
 
             } catch (err) {
                 console.error("Failed to load initial data", err);

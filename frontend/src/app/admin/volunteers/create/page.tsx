@@ -21,11 +21,13 @@ import {
 import api from "@/services/api";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/auth-context";
+import { useAssignedChapterId } from "@/hooks/use-assigned-chapter-id";
 
 export default function CreateVolunteerRolePage() {
     const router = useRouter();
     const { user } = useAuth();
     const isRegionalAdmin = user?.systemRole === 'REGIONAL_ADMIN';
+    const { chapterId: assignedChapterId, isLoading: isResolvingChapter } = useAssignedChapterId();
 
     const [loading, setLoading] = useState(false);
     const [chapters, setChapters] = useState<any[]>([]);
@@ -52,13 +54,16 @@ export default function CreateVolunteerRolePage() {
 
     useEffect(() => {
         const fetchChapters = async () => {
+            if (!user || (isRegionalAdmin && (isResolvingChapter || !assignedChapterId))) return;
             try {
                 const res = await api.get("/chapters");
                 const availableChapters = isRegionalAdmin
-                    ? res.data.filter((c: any) => c.id === user?.chapterId || c.regionalManagerId === user?.id || c.associateRegionalDirectorId === user?.id)
+                    ? res.data.filter((c: any) => c.id === assignedChapterId)
                     : res.data;
                 setChapters(availableChapters);
-                const defaultChapter = availableChapters.find((c: any) => c.id === user?.chapterId) || availableChapters[0];
+                const defaultChapter = isRegionalAdmin
+                    ? availableChapters[0]
+                    : availableChapters.find((c: any) => c.id === user?.chapterId) || availableChapters[0];
                 if (defaultChapter) {
                     setFormData(prev => ({ 
                         ...prev, 
@@ -71,7 +76,7 @@ export default function CreateVolunteerRolePage() {
             }
         };
         fetchChapters();
-    }, [isRegionalAdmin, user?.chapterId]);
+    }, [isRegionalAdmin, user?.id, user?.chapterId, assignedChapterId, isResolvingChapter]);
 
     const handleAddResp = () => {
         if (!newResp.trim()) return;

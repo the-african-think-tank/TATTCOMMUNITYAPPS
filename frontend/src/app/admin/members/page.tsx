@@ -87,6 +87,11 @@ function ChapterMembersContent() {
     // Fetch user's chapter
     const fetchChapter = useCallback(async () => {
         try {
+            if (user?.systemRole === "REGIONAL_ADMIN") {
+                const { data } = await api.get('/chapters/my-chapter');
+                setChapter(data);
+                return data.id;
+            }
             if (user?.chapterId) {
                 const { data } = await api.get(`/chapters/${user.chapterId}`);
                 setChapter(data);
@@ -99,7 +104,7 @@ function ChapterMembersContent() {
             console.error("Failed to fetch chapter details:", error);
             return null;
         }
-    }, [user?.chapterId]);
+    }, [user?.chapterId, user?.systemRole]);
 
     // Fetch members for the chapter
     const fetchMembers = useCallback(async (chapterId: string) => {

@@ -41,6 +41,7 @@ interface Event {
         address: string;
         chapter?: {
             name: string;
+            code?: string;
         };
     }>;
 }
@@ -106,7 +107,11 @@ export default function EventsPage() {
         if (filter === "ALL") return true;
         if (filter === "MY_CHAPTER") {
             if (isGlobalMember) return true;
-            return (e.locations || []).some(l => l?.chapterId === user?.chapterId);
+            return e.isForAllMembers ||
+                !e.locations?.length ||
+                e.locations.some(l =>
+                    l?.chapterId === user?.chapterId || l?.chapter?.code === "1007",
+                );
         }
         return e.type === filter;
     });

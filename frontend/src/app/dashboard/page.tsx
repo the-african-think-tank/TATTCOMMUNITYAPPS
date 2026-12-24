@@ -9,6 +9,7 @@ import {
     useVolunteerStats,
 } from "@/hooks/use-queries";
 import api from "@/services/api";
+import { useAssignedChapterId } from "@/hooks/use-assigned-chapter-id";
 import { useEffect, useState } from "react";
 import {
     Calendar as CalendarIcon,
@@ -45,6 +46,7 @@ const safeDate = (dateStr: string) => {
 
 export default function DashboardPage() {
     const { user } = useAuth();
+    const { chapterId } = useAssignedChapterId();
     const [partnerships, setPartnerships] = useState<any[]>([]);
     const [loadingPartnerships, setLoadingPartnerships] = useState(true);
 
@@ -77,11 +79,16 @@ export default function DashboardPage() {
         ? [...eventsData].sort((a, b) => new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime())
         : [];
 
-    const chapterEvents = user?.chapterId
-        ? allUpcoming.filter((e) => e.locations?.some((l: any) => l.chapterId === user.chapterId))
-        : allUpcoming;
+    const chapterEvents = allUpcoming.filter((event) => {
+        const isGlobalEvent = event.isForAllMembers ||
+            !event.locations?.length ||
+            event.locations.some((location: any) => location.chapter?.code === "1007");
+        return isGlobalEvent || Boolean(
+            chapterId && event.locations?.some((location: any) => location.chapterId === chapterId),
+        );
+    });
 
-    const dashboardEvents = (chapterEvents.length > 0 ? chapterEvents : allUpcoming).slice(0, 2);
+    const dashboardEvents = chapterEvents.slice(0, 2);
 
     const isUserVolunteer =
         user?.flags?.includes("VOLUNTEER") ||

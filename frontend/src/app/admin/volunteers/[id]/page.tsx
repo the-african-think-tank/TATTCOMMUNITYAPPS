@@ -74,7 +74,9 @@ export default function VolunteerProfilePage() {
 
     const fetchRoles = async () => {
         try {
-            const res = await api.get("/volunteers/roles");
+            const res = await api.get("/volunteers/roles", {
+                params: { chapterId: profile?.user?.chapterId },
+            });
             setAvailableRoles(res.data);
         } catch (err) {
             toast.error("Failed to load roles");
@@ -83,7 +85,9 @@ export default function VolunteerProfilePage() {
 
     const fetchTemplates = async () => {
         try {
-            const res = await api.get(`/volunteers/admin/activity-templates?chapterId=${profile?.user?.chapterId}`);
+            const res = await api.get("/volunteers/admin/activity-templates", {
+                params: { chapterId: profile?.user?.chapterId },
+            });
             setAvailableTemplates(res.data);
         } catch (err) {
             toast.error("Failed to load activity templates");

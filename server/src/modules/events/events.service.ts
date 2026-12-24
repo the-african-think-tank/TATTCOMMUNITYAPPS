@@ -288,7 +288,7 @@ export class EventsService {
             where.isArchived = false;
         }
 
-        const globalChapter = await Chapter.findOne({ where: { code: '1007' } });
+        const globalChapter = await Chapter.findOne({ where: { code: '1007' }, attributes: ['id'] });
         const globalChapterId = globalChapter?.id;
 
         let targetChapterId: string | null = null;
@@ -298,60 +298,32 @@ export class EventsService {
             }
         }
 
-        if (isRegionalAdmin && viewer?.chapterId) {
-            if (chapterId === 'chapter' || targetChapterId === viewer.chapterId) {
-                // Strictly local chapter events
-                where.id = {
-                    [Op.in]: this.eventRepo.sequelize.literal(
-                        `(SELECT "eventId" FROM "event_chapters" WHERE "chapterId" = '${viewer.chapterId}')`
-                    )
-                };
-            } else if (chapterId === 'global') {
-                // Strictly global events
-                if (globalChapterId) {
-                    where[Op.or] = [
-                        { isForAllMembers: true },
-                        {
-                            id: {
-                                [Op.in]: this.eventRepo.sequelize.literal(
-                                    `(SELECT "eventId" FROM "event_chapters" WHERE "chapterId" = '${globalChapterId}')`
-                                )
-                            }
-                        }
-                    ];
-                } else {
-                    where.isForAllMembers = true;
-                }
-            } else {
-                // Both local chapter events AND global events (exclude other chapters' local events)
-                const allowedChapterIds = [viewer.chapterId, ...(globalChapterId ? [globalChapterId] : [])];
-                const chapterIdListSql = allowedChapterIds.map(id => `'${id}'`).join(',');
-                where[Op.or] = [
-                    { isForAllMembers: true },
-                    {
-                        id: {
-                            [Op.in]: this.eventRepo.sequelize.literal(
-                                `(SELECT "eventId" FROM "event_chapters" WHERE "chapterId" IN (${chapterIdListSql}))`
-                            )
-                        }
-                    }
-                ];
+        const isGlobalFilter = chapterId === 'global' || Boolean(globalChapterId && chapterId === globalChapterId);
+        if (isRegionalAdmin) {
+            const assignedChapter = await Chapter.findOne({
+                where: {
+                    [Op.or]: [
+                        { regionalManagerId: viewer.id },
+                        { associateRegionalDirectorId: viewer.id },
+                    ],
+                },
+                attributes: ['id'],
+            });
+            const assignedChapterId = assignedChapter?.id || viewer.chapterId;
+            if (targetChapterId && assignedChapterId && targetChapterId !== assignedChapterId) {
+                throw new ForbiddenException('You can only view events for your assigned chapter and the Global Chapter.');
             }
-        } else if (chapterId === 'global') {
-            if (globalChapterId) {
-                where[Op.or] = [
-                    { isForAllMembers: true },
-                    {
-                        id: {
-                            [Op.in]: this.eventRepo.sequelize.literal(
-                                `(SELECT "eventId" FROM "event_chapters" WHERE "chapterId" = '${globalChapterId}')`
-                            )
-                        }
-                    }
-                ];
-            } else {
-                where.isForAllMembers = true;
-            }
+
+            const chapterIds = isGlobalFilter
+                ? (globalChapterId ? [globalChapterId] : [])
+                : [assignedChapterId, globalChapterId].filter((id): id is string => Boolean(id));
+            where[Op.or] = await this.getChapterEventVisibilityWhere(chapterIds);
+        } else if (isGlobalFilter) {
+            where[Op.or] = await this.getChapterEventVisibilityWhere(globalChapterId ? [globalChapterId] : []);
+        } else if (targetChapterId) {
+            where[Op.or] = await this.getChapterEventVisibilityWhere(
+                globalChapterId ? [targetChapterId, globalChapterId] : [targetChapterId],
+            );
         }
 
         const include: any[] = [
@@ -359,7 +331,6 @@ export class EventsService {
                 model: EventChapter,
                 as: 'locations',
                 include: [{ model: Chapter, as: 'chapter' }],
-                ...(targetChapterId && !isRegionalAdmin ? { where: { chapterId: targetChapterId }, required: true } : {})
             },
             { model: User, as: 'featuredGuests', attributes: ['id', 'firstName', 'lastName', 'profilePicture'], through: { attributes: [] } },
         ];
@@ -370,6 +341,29 @@ export class EventsService {
             order: [['dateTime', 'ASC']],
             limit: limit && !isNaN(limit) && limit > 0 ? limit : undefined,
         });
+    }
+
+    private async getChapterEventVisibilityWhere(chapterIds: string[]) {
+        const links = chapterIds.length
+            ? await this.eventChapterRepo.findAll({
+                where: { chapterId: { [Op.in]: chapterIds } },
+                attributes: ['eventId'],
+                raw: true,
+            })
+            : [];
+        const eventIds = links.map(link => link.eventId);
+
+        return [
+            { isForAllMembers: true },
+            ...(eventIds.length ? [{ id: { [Op.in]: eventIds } }] : []),
+            {
+                id: {
+                    [Op.notIn]: this.eventRepo.sequelize.literal(
+                        '(SELECT "eventId" FROM "event_chapters")',
+                    ),
+                },
+            },
+        ];
     }
 
     async getEvent(id: string) {

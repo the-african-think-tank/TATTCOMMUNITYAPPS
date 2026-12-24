@@ -2,6 +2,7 @@
 
 import { ActionDropdown } from "@/components/ui/action-dropdown";
 import { useAuth } from "@/context/auth-context";
+import { useAssignedChapterId } from "@/hooks/use-assigned-chapter-id";
 import api from "@/services/api";
 import {
     BookOpen,
@@ -55,6 +56,7 @@ function VolunteerCenterContent() {
     const searchParams = useSearchParams();
     const { user } = useAuth();
     const isRegionalAdmin = user?.systemRole === 'REGIONAL_ADMIN';
+    const { chapterId: assignedChapterId, isLoading: isResolvingChapter } = useAssignedChapterId();
 
     const tabParam = searchParams.get('tab');
     const initialTab: 'registry' | 'activities' | 'roles' | 'applications' =
@@ -80,9 +82,7 @@ function VolunteerCenterContent() {
     const [applications, setApplications] = useState<any[]>([]);
     const [appsLoading, setAppsLoading] = useState(false);
     const [chapters, setChapters] = useState<any[]>([]);
-    const [selectedChapter, setSelectedChapter] = useState<string>(
-        isRegionalAdmin && user?.chapterId ? user.chapterId : "all"
-    );
+    const [selectedChapter, setSelectedChapter] = useState<string>("all");
     const [activities, setActivities] = useState<any[]>([]);
     const [activitiesLoading, setActivitiesLoading] = useState(false);
     const [roles, setRoles] = useState<any[]>([]);
@@ -94,16 +94,17 @@ function VolunteerCenterContent() {
     const [assignTrainingVol, setAssignTrainingVol] = useState<Volunteer | null>(null);
 
     const effectiveChapterId = isRegionalAdmin
-        ? (user?.chapterId || (selectedChapter !== 'all' ? selectedChapter : undefined))
+        ? assignedChapterId
         : (selectedChapter !== 'all' ? selectedChapter : undefined);
 
     useEffect(() => {
-        if (isRegionalAdmin && user?.chapterId && selectedChapter !== user.chapterId) {
-            setSelectedChapter(user.chapterId);
+        if (isRegionalAdmin && assignedChapterId && selectedChapter !== assignedChapterId) {
+            setSelectedChapter(assignedChapterId);
         }
-    }, [isRegionalAdmin, user?.chapterId, selectedChapter]);
+    }, [isRegionalAdmin, assignedChapterId, selectedChapter]);
 
     const fetchStats = async () => {
+        if (!user || (isRegionalAdmin && (isResolvingChapter || !effectiveChapterId))) return;
         try {
             const { data } = await api.get("/volunteers/admin/stats", {
                 params: { chapterId: effectiveChapterId }
@@ -115,6 +116,7 @@ function VolunteerCenterContent() {
     };
 
     const fetchVolunteers = async () => {
+        if (!user || (isRegionalAdmin && (isResolvingChapter || !effectiveChapterId))) return;
         setLoading(true);
         try {
             const { data } = await api.get(`/volunteers/admin/list`, {
@@ -140,11 +142,11 @@ function VolunteerCenterContent() {
         try {
             const { data } = await api.get("/chapters");
             const availableChapters = isRegionalAdmin 
-                ? data.filter((c: any) => c.id === user?.chapterId || c.regionalManagerId === user?.id || c.associateRegionalDirectorId === user?.id)
+                ? data.filter((c: any) => c.id === assignedChapterId)
                 : data;
             setChapters(availableChapters);
-            if (isRegionalAdmin && availableChapters.length > 0) {
-                setSelectedChapter(availableChapters[0].id);
+            if (isRegionalAdmin && assignedChapterId) {
+                setSelectedChapter(assignedChapterId);
             }
         } catch (error) {
             console.error("Failed to fetch chapters", error);
@@ -152,6 +154,7 @@ function VolunteerCenterContent() {
     };
 
     const fetchAllActivities = async () => {
+        if (!user || (isRegionalAdmin && (isResolvingChapter || !effectiveChapterId))) return;
         setActivitiesLoading(true);
         try {
             if (effectiveChapterId) {
@@ -169,6 +172,7 @@ function VolunteerCenterContent() {
     };
 
     const fetchRoles = async () => {
+        if (!user || (isRegionalAdmin && (isResolvingChapter || !effectiveChapterId))) return;
         setRolesLoading(true);
         try {
             const { data } = await api.get(`/volunteers/admin/roles`, {
@@ -183,6 +187,7 @@ function VolunteerCenterContent() {
     };
 
     const fetchApplications = async () => {
+        if (!user || (isRegionalAdmin && (isResolvingChapter || !effectiveChapterId))) return;
         setAppsLoading(true);
         try {
             const { data } = await api.get(`/volunteers/admin/applications`, {
@@ -219,11 +224,12 @@ function VolunteerCenterContent() {
     };
 
     useEffect(() => {
-        fetchStats();
+        if (!user || (isRegionalAdmin && isResolvingChapter)) return;
         fetchChapters();
-    }, []);
+    }, [user?.id, isRegionalAdmin, assignedChapterId, isResolvingChapter]);
 
     useEffect(() => {
+        if (!user || (isRegionalAdmin && (isResolvingChapter || !effectiveChapterId))) return;
         fetchStats();
         if (activeTab === 'registry') {
             fetchVolunteers();
@@ -234,7 +240,7 @@ function VolunteerCenterContent() {
         } else if (activeTab === 'applications') {
             fetchApplications();
         }
-    }, [page, search, activeTab, selectedChapter]);
+    }, [page, search, activeTab, selectedChapter, effectiveChapterId, user?.id, isRegionalAdmin, isResolvingChapter]);
 
     const handleExport = () => {
         toast.success("Preparing CSV export for transmission...");

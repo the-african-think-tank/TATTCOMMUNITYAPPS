@@ -208,10 +208,33 @@ export class ChaptersService implements OnApplicationBootstrap {
         return chapter;
     }
 
+    private async getChapterIdsWithGlobal(chapterId: string) {
+        const globalChapter = await this.chapterRepository.findOne({
+            where: { code: '1007' },
+            attributes: ['id'],
+        });
+        return [...new Set([chapterId, globalChapter?.id].filter((id): id is string => Boolean(id)))];
+    }
+
+    assertRegionalChapterAccess(chapter: Chapter, viewer?: User) {
+        if (
+            viewer?.systemRole === SystemRole.REGIONAL_ADMIN &&
+            chapter.regionalManagerId !== viewer.id &&
+            chapter.associateRegionalDirectorId !== viewer.id &&
+            !(
+                !chapter.regionalManagerId &&
+                !chapter.associateRegionalDirectorId &&
+                viewer.chapterId === chapter.id
+            )
+        ) {
+            throw new ForbiddenException('You can only access your assigned chapter.');
+        }
+    }
+
     async getMyChapter(user: any) {
         if (!user) throw new NotFoundException('User not authenticated');
         let chapter = null;
-        if (user.chapterId) {
+        if (user.systemRole !== SystemRole.REGIONAL_ADMIN && user.chapterId) {
             chapter = await this.chapterRepository.findByPk(user.chapterId, {
                 include: [
                     { model: User, as: 'regionalManager', attributes: ['id', 'firstName', 'lastName', 'email', 'profilePicture'] },
@@ -233,14 +256,33 @@ export class ChaptersService implements OnApplicationBootstrap {
                 ],
             });
         }
+        if (!chapter && user.chapterId) {
+            chapter = await this.chapterRepository.findByPk(user.chapterId, {
+                include: [
+                    { model: User, as: 'regionalManager', attributes: ['id', 'firstName', 'lastName', 'email', 'profilePicture'] },
+                    { model: User, as: 'associateRegionalDirector', attributes: ['id', 'firstName', 'lastName', 'email', 'profilePicture'] },
+                ],
+            });
+            if (
+                user.systemRole === SystemRole.REGIONAL_ADMIN &&
+                chapter &&
+                chapter.regionalManagerId !== user.id &&
+                chapter.associateRegionalDirectorId !== user.id &&
+                (chapter.regionalManagerId || chapter.associateRegionalDirectorId)
+            ) {
+                chapter = null;
+            }
+        }
         if (!chapter) {
             throw new NotFoundException('No chapter assigned to this user.');
         }
         return chapter;
     }
 
-    async getChapterDashboardOverview(chapterId: string) {
+    async getChapterDashboardOverview(chapterId: string, viewer?: User) {
         const chapter = await this.getChapterById(chapterId);
+        this.assertRegionalChapterAccess(chapter, viewer);
+        const activityChapterIds = await this.getChapterIdsWithGlobal(chapterId);
 
         const [
             totalMembers,
@@ -281,7 +323,7 @@ export class ChaptersService implements OnApplicationBootstrap {
             }),
             // 5. Total Published Activities
             this.activityRepository.count({
-                where: { chapterId, isPublished: true },
+                where: { chapterId: { [Op.in]: activityChapterIds }, isPublished: true },
             }),
             // 6. Recent Members
             this.userRepository.findAll({
@@ -292,7 +334,7 @@ export class ChaptersService implements OnApplicationBootstrap {
             }),
             // 7. Recent Activities
             this.activityRepository.findAll({
-                where: { chapterId, isPublished: true },
+                where: { chapterId: { [Op.in]: activityChapterIds }, isPublished: true },
                 include: [
                     { model: User, as: 'author', attributes: [...ACTIVITY_AUTHOR_ATTRS] },
                     { model: User, as: 'volunteerManager', attributes: [...ACTIVITY_AUTHOR_ATTRS] },
@@ -347,15 +389,16 @@ export class ChaptersService implements OnApplicationBootstrap {
         };
     }
 
-    async getChapterMembers(chapterId: string, viewerId?: string, excludeSelf = false, query?: { search?: string; tier?: string; page?: number; limit?: number }) {
-        await this.getChapterById(chapterId); // ensure chapter exists
+    async getChapterMembers(chapterId: string, viewer?: User, excludeSelf = false, query?: { search?: string; tier?: string; page?: number; limit?: number }) {
+        const chapter = await this.getChapterById(chapterId);
+        this.assertRegionalChapterAccess(chapter, viewer);
         const page = query?.page || 1;
         const limit = query?.limit || 20;
         const offset = (page - 1) * limit;
 
         const where: any = { chapterId };
-        if (excludeSelf && viewerId) {
-            where.id = { [Op.ne]: viewerId };
+        if (excludeSelf && viewer?.id) {
+            where.id = { [Op.ne]: viewer.id };
         }
         if (query?.tier && query.tier !== 'all') {
             where.communityTier = query.tier;
@@ -394,10 +437,14 @@ export class ChaptersService implements OnApplicationBootstrap {
 
     // ── CHAPTER ACTIVITIES (Admin-managed news/events/announcements) ─────────────
 
-    async getChapterActivities(chapterId: string, page = 1, limit = 20, visibility?: string) {
-        await this.getChapterById(chapterId);
+    async getChapterActivities(chapterId: string, page = 1, limit = 20, visibility?: string, viewer?: User) {
+        const chapter = await this.getChapterById(chapterId);
+        this.assertRegionalChapterAccess(chapter, viewer);
         const offset = (page - 1) * limit;
-        const where: any = { chapterId, isPublished: true };
+        const where: any = {
+            chapterId: { [Op.in]: await this.getChapterIdsWithGlobal(chapterId) },
+            isPublished: true,
+        };
         if (visibility) where.visibility = visibility;
 
         const { count, rows } = await this.activityRepository.findAndCountAll({
@@ -416,10 +463,15 @@ export class ChaptersService implements OnApplicationBootstrap {
         };
     }
 
-    async getAllActivities(page = 1, limit = 20) {
+    async getAllActivities(page = 1, limit = 20, viewer?: User) {
         const offset = (page - 1) * limit;
+        const where: any = { isPublished: true };
+        if (viewer?.systemRole === SystemRole.REGIONAL_ADMIN) {
+            const chapterId = (await this.getMyChapter(viewer)).id;
+            where.chapterId = { [Op.in]: await this.getChapterIdsWithGlobal(chapterId) };
+        }
         const { count, rows } = await this.activityRepository.findAndCountAll({
-            where: { isPublished: true },
+            where,
             include: [
                 { model: Chapter, as: 'chapter', attributes: ['id', 'name', 'code'] },
                 { model: User, as: 'author', attributes: [...ACTIVITY_AUTHOR_ATTRS] },
@@ -490,9 +542,10 @@ export class ChaptersService implements OnApplicationBootstrap {
         return { message: 'Activity deleted.' };
     }
 
-    async getChapterVolunteers(chapterId: string) {
+    async getChapterVolunteers(chapterId: string, viewer?: User) {
         this.logger.log(`Fetching volunteers for chapter ${chapterId}`);
-        await this.getChapterById(chapterId);
+        const chapter = await this.getChapterById(chapterId);
+        this.assertRegionalChapterAccess(chapter, viewer);
 
         try {
             // 1. Get existing volunteers (Users in this chapter with VOLUNTEER flag)
@@ -546,10 +599,14 @@ export class ChaptersService implements OnApplicationBootstrap {
     // ── CHAPTER FEED (community member posts within this chapter) ─────────────────
 
     async getChapterFeed(chapterId: string, viewer: User, page = 1, limit = 20, excludeSelf = false) {
-        await this.getChapterById(chapterId);
+        const chapter = await this.getChapterById(chapterId);
+        this.assertRegionalChapterAccess(chapter, viewer);
         const offset = (page - 1) * limit;
 
-        const where: any = { chapterId, isPublished: true };
+        const where: any = {
+            chapterId: { [Op.in]: await this.getChapterIdsWithGlobal(chapterId) },
+            isPublished: true,
+        };
         if (excludeSelf && viewer?.id) {
             where.authorId = { [Op.ne]: viewer.id };
         }

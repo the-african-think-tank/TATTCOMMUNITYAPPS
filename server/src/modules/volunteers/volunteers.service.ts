@@ -63,11 +63,14 @@ export class VolunteersService {
         return role;
     }
 
-    async getRoleById(id: string) {
+    async getRoleById(id: string, chapterId?: string) {
         const role = await this.roleModel.findByPk(id, {
             include: [{ model: Chapter }]
         });
         if (!role) throw new NotFoundException('Role not found');
+        if (chapterId && role.chapterId !== chapterId) {
+            throw new ForbiddenException('You can only manage roles in your assigned chapter.');
+        }
         return role;
     }
 
@@ -101,9 +104,12 @@ export class VolunteersService {
         });
     }
 
-    async closeRole(roleId: string) {
+    async closeRole(roleId: string, chapterId?: string) {
         const role = await this.roleModel.findByPk(roleId);
         if (!role) throw new NotFoundException('Role not found');
+        if (chapterId && role.chapterId !== chapterId) {
+            throw new ForbiddenException('You can only manage roles in your assigned chapter.');
+        }
         role.isActive = false;
         await role.save();
         return { message: 'Role closed' };
@@ -164,21 +170,41 @@ export class VolunteersService {
         });
     }
 
-    async getApplications(adminId: string, roleId?: string) {
+    async getApplications(adminId: string, roleId?: string, chapterId?: string) {
         const where: any = {};
-        if (roleId) where.roleId = roleId;
+        if (roleId) {
+            if (chapterId) await this.getRoleById(roleId, chapterId);
+            where.roleId = roleId;
+        }
+        const userInclude: any = { model: User, as: 'user', attributes: ['id', 'firstName', 'lastName', 'email', 'chapterId'] };
+        const roleInclude: any = { model: VolunteerRole, as: 'role' };
+        if (chapterId) {
+            where[Op.or] = [
+                { '$user.chapterId$': chapterId },
+                { '$role.chapterId$': chapterId },
+            ];
+            userInclude.required = false;
+            roleInclude.required = false;
+        }
         return this.applicationModel.findAll({
             where,
             include: [
-                { model: User, attributes: ['id', 'firstName', 'lastName', 'email', 'chapterId'] },
-                { model: VolunteerRole }
+                userInclude,
+                roleInclude,
             ]
         });
     }
 
-    async updateApplicationStatus(adminId: string, applicationId: string, dto: UpdateApplicationStatusDto) {
+    async updateApplicationStatus(adminId: string, applicationId: string, dto: UpdateApplicationStatusDto, chapterId?: string) {
         const app = await this.applicationModel.findByPk(applicationId, { include: [User] });
         if (!app) throw new NotFoundException('Application not found');
+        if (chapterId) {
+            const applicant = await this.userModel.findByPk(app.userId);
+            const role = app.roleId ? await this.roleModel.findByPk(app.roleId) : null;
+            if (applicant?.chapterId !== chapterId && role?.chapterId !== chapterId) {
+                throw new ForbiddenException('You can only review applications for your assigned chapter.');
+            }
+        }
 
         app.status = dto.status;
         if (dto.interviewTime) app.interviewTime = new Date(dto.interviewTime);
@@ -235,7 +261,18 @@ export class VolunteersService {
         return this.activityTemplateModel.create({ ...dto } as any);
     }
 
-    async createActivity(adminId: string, dto: CreateActivityDto) {
+    async createActivity(adminId: string, dto: CreateActivityDto, chapterId?: string) {
+        if (chapterId) {
+            if (dto.chapterId !== chapterId) {
+                throw new ForbiddenException('You can only create activities in your assigned chapter.');
+            }
+            const volunteer = await this.userModel.findByPk(dto.assignedToId);
+            if (!volunteer) throw new NotFoundException('Volunteer not found');
+            if (volunteer.chapterId !== chapterId) {
+                throw new ForbiddenException('You can only assign activities to volunteers in your assigned chapter.');
+            }
+        }
+
         const activity = await this.activityModel.create({
             ...dto,
             dueDate: new Date(dto.dueDate)
@@ -310,14 +347,20 @@ export class VolunteersService {
         return this.trainingModel.findAll({ order: [['createdAt', 'DESC']] });
     }
 
-    async getTrainingStats() {
+    async getTrainingStats(chapterId?: string) {
         const resources = await this.trainingModel.findAll({
             order: [['createdAt', 'DESC']]
         });
 
         const stats = await Promise.all(resources.map(async (resource) => {
             const completedCount = await this.progressModel.count({
-                where: { resourceId: resource.id, isCompleted: true }
+                where: { resourceId: resource.id, isCompleted: true },
+                include: chapterId ? [{
+                    model: User,
+                    as: 'user',
+                    where: { chapterId },
+                    required: true,
+                }] : undefined,
             });
 
             return {
@@ -328,7 +371,15 @@ export class VolunteersService {
             };
         }));
 
-        return stats;
+        const volunteerWhere: any = { flags: { [Op.contains]: [AccountFlags.VOLUNTEER] } };
+        if (chapterId) volunteerWhere.chapterId = chapterId;
+        const learnerCount = await this.userModel.count({ where: volunteerWhere });
+        const totalCompletions = stats.reduce((total, resource) => total + resource.completions, 0);
+        const completionAverage = learnerCount && resources.length
+            ? Math.round((totalCompletions / (learnerCount * resources.length)) * 100)
+            : 0;
+
+        return { resources: stats, learnerCount, completionAverage };
     }
 
     async getStats(userId: string) {
@@ -352,9 +403,16 @@ export class VolunteersService {
             appInclude = [{
                 model: User,
                 as: 'user',
-                where: { chapterId },
-                required: true,
+                required: false,
+            }, {
+                model: VolunteerRole,
+                as: 'role',
+                required: false,
             }];
+            appWhere[Op.or] = [
+                { '$user.chapterId$': chapterId },
+                { '$role.chapterId$': chapterId },
+            ];
             statInclude = [{
                 model: User,
                 as: 'user',
@@ -427,7 +485,10 @@ export class VolunteersService {
 
         const where: any = {};
         if (query.status) where.status = query.status;
-        if (query.roleId) where.roleId = query.roleId;
+        if (query.roleId) {
+            if (query.chapterId) await this.getRoleById(query.roleId, query.chapterId);
+            where.roleId = query.roleId;
+        }
         
         const userWhere: any = {};
         if (query.search) {
@@ -438,7 +499,10 @@ export class VolunteersService {
             ];
         }
         if (query.chapterId) {
-            userWhere.chapterId = query.chapterId;
+            where[Op.or] = [
+                { '$user.chapterId$': query.chapterId },
+                { '$role.chapterId$': query.chapterId },
+            ];
         }
 
         const { rows, count } = await this.applicationModel.findAndCountAll({
@@ -450,7 +514,7 @@ export class VolunteersService {
                     where: Object.keys(userWhere).length > 0 ? userWhere : undefined,
                     required: Object.keys(userWhere).length > 0
                 },
-                { model: VolunteerRole, as: 'role' }
+                { model: VolunteerRole, as: 'role', required: false }
             ],
             limit,
             offset,
@@ -493,7 +557,7 @@ export class VolunteersService {
 
     // ─── VOLUNTEER PROFILE (Admin detail view) ─────────────────────────────────
 
-    async getVolunteerProfile(volunteerId: string) {
+    async getVolunteerProfile(volunteerId: string, chapterId?: string) {
         const user = await this.userModel.findByPk(volunteerId, {
             attributes: ['id', 'firstName', 'lastName', 'email', 'profilePicture', 'chapterId', 'createdAt'],
             include: [{ 
@@ -502,6 +566,9 @@ export class VolunteersService {
             }],
         });
         if (!user) throw new NotFoundException('Volunteer not found');
+        if (chapterId && user.chapterId !== chapterId) {
+            throw new ForbiddenException('You can only access volunteers in your assigned chapter.');
+        }
 
         const [applications, activities, feedback] = await Promise.all([
             this.applicationModel.findAll({
@@ -535,9 +602,13 @@ export class VolunteersService {
         reviewerId: string,
         volunteerId: string,
         payload: { rating: number; comment: string; eventLabel?: string },
+        chapterId?: string,
     ) {
         const volunteer = await this.userModel.findByPk(volunteerId);
         if (!volunteer) throw new NotFoundException('Volunteer not found');
+        if (chapterId && volunteer.chapterId !== chapterId) {
+            throw new ForbiddenException('You can only manage volunteers in your assigned chapter.');
+        }
 
         if (payload.rating < 1 || payload.rating > 5) {
             throw new BadRequestException('Rating must be between 1 and 5');
@@ -564,7 +635,14 @@ export class VolunteersService {
         return feedback;
     }
 
-    async getVolunteerFeedback(volunteerId: string, page = 1, limit = 5) {
+    async getVolunteerFeedback(volunteerId: string, page = 1, limit = 5, chapterId?: string) {
+        if (chapterId) {
+            const volunteer = await this.userModel.findByPk(volunteerId, { attributes: ['id', 'chapterId'] });
+            if (!volunteer) throw new NotFoundException('Volunteer not found');
+            if (volunteer.chapterId !== chapterId) {
+                throw new ForbiddenException('You can only access volunteers in your assigned chapter.');
+            }
+        }
         const offset = (page - 1) * limit;
         const { rows, count } = await this.feedbackModel.findAndCountAll({
             where: { volunteerId },
@@ -579,7 +657,18 @@ export class VolunteersService {
     async updateVolunteerStats(
         volunteerId: string,
         payload: Partial<VolunteerStat>,
+        chapterId?: string,
     ) {
+        if (chapterId) {
+            const volunteer = await this.userModel.findByPk(volunteerId);
+            if (!volunteer) throw new NotFoundException('Volunteer not found');
+            if (volunteer.chapterId !== chapterId) {
+                throw new ForbiddenException('You can only manage volunteers in your assigned chapter.');
+            }
+            if (payload.currentRoleId) {
+                await this.getRoleById(payload.currentRoleId, chapterId);
+            }
+        }
         const [stats] = await this.statModel.findOrCreate({ where: { userId: volunteerId } });
         const oldRoleId = stats.currentRoleId;
         const oldGrade = stats.grade;

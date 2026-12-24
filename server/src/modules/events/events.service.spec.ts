@@ -20,6 +20,7 @@ import { EventsService } from './events.service';
 describe('EventsService', () => {
     let service: EventsService;
     let chapterFindAll: jest.SpyInstance;
+    let chapterFindOne: jest.SpyInstance;
 
     const assignedChapterId = 'c52a184c-9441-4f37-8b2f-ef7e4f50e832';
     const event = {
@@ -32,8 +33,12 @@ describe('EventsService', () => {
         locations: [{ chapterId: assignedChapterId }],
     };
 
-    const eventModel = { create: jest.fn() };
-    const eventChapterModel = { create: jest.fn() };
+    const eventModel = {
+        create: jest.fn(),
+        findAll: jest.fn(),
+        sequelize: { literal: (sql: string) => sql },
+    };
+    const eventChapterModel = { create: jest.fn(), findAll: jest.fn() };
     const eventGuestModel = { create: jest.fn() };
     const eventRegistrationModel = {};
     const userModel = {};
@@ -43,8 +48,14 @@ describe('EventsService', () => {
 
     beforeEach(async () => {
         chapterFindAll = jest.spyOn(Chapter, 'findAll').mockResolvedValue([{ id: assignedChapterId } as Chapter]);
+        chapterFindOne = jest.spyOn(Chapter, 'findOne').mockResolvedValue({ id: 'global-chapter-id' } as Chapter);
         eventModel.create.mockResolvedValue(event);
+        eventModel.findAll.mockResolvedValue([]);
         eventChapterModel.create.mockResolvedValue({});
+        eventChapterModel.findAll.mockResolvedValue([
+            { eventId: 'local-event' },
+            { eventId: 'global-event' },
+        ]);
         broadcastsService.createSystemBroadcast.mockResolvedValue({});
 
         module = await Test.createTestingModule({
@@ -114,5 +125,29 @@ describe('EventsService', () => {
             .rejects.toBeInstanceOf(ForbiddenException);
 
         expect(eventModel.create).not.toHaveBeenCalled();
+    });
+
+    it('includes Global Chapter events when a member requests their own chapter events', async () => {
+        await service.getEvents({
+            id: 'member-1',
+            chapterId: assignedChapterId,
+            systemRole: SystemRole.COMMUNITY_MEMBER,
+        } as User, true, undefined, assignedChapterId);
+
+        expect(chapterFindOne).toHaveBeenCalledWith({
+            where: { code: '1007' },
+            attributes: ['id'],
+        });
+        expect(eventChapterModel.findAll).toHaveBeenCalledWith({
+            where: { chapterId: { [Op.in]: [assignedChapterId, 'global-chapter-id'] } },
+            attributes: ['eventId'],
+            raw: true,
+        });
+        const query = eventModel.findAll.mock.calls[0][0];
+        expect(query.where[Op.or]).toContainEqual({ isForAllMembers: true });
+        expect(query.where[Op.or]).toContainEqual({
+            id: { [Op.in]: ['local-event', 'global-event'] },
+        });
+        expect(query.include[0]).not.toHaveProperty('where');
     });
 });

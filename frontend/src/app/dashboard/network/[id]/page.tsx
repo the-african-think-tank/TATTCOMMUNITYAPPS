@@ -339,7 +339,7 @@ export default function MemberProfilePage() {
                                                             </>
                                                         )}
                                                     </button>
-                                                    <button onClick={() => router.push("/dashboard/messages")} className="flex-1 md:flex-none px-6 py-2.5 bg-background border border-border text-foreground font-bold rounded-lg text-sm hover:bg-surface transition-all justify-center gap-2 flex items-center cursor-pointer shrink-0">
+                                                    <button onClick={() => router.push(`/dashboard/messages?tab=messages&connectionId=${status.connectionId}`)} className="flex-1 md:flex-none px-6 py-2.5 bg-background border border-border text-foreground font-bold rounded-lg text-sm hover:bg-surface transition-all justify-center gap-2 flex items-center cursor-pointer shrink-0">
                                                         <Mail className="h-5 w-5" /> Message
                                                     </button>
                                                 </>

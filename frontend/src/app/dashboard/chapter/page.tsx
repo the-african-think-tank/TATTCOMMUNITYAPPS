@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useAuth } from "@/context/auth-context";
+import { useAssignedChapterId } from "@/hooks/use-assigned-chapter-id";
 import api from "@/services/api";
 import Image from "next/image";
 import Link from "next/link";
@@ -139,6 +140,7 @@ function Avatar({ src, name, size = 40 }: { src: string | null; name: string; si
 
 export default function MyChapterPage() {
   const { user } = useAuth();
+  const { chapterId, isLoading: isResolvingChapter } = useAssignedChapterId();
 
   const [chapter, setChapter] = useState<Chapter | null>(null);
   const [members, setMembers] = useState<ChapterMember[]>([]);
@@ -179,11 +181,12 @@ export default function MyChapterPage() {
   // ── Fetch ──────────────────────────────────────────────────────────────────
 
   const fetchAll = useCallback(async () => {
-    if (!user?.chapterId) {
+    if (isResolvingChapter) return;
+    if (!chapterId) {
       setLoading(false);
       return;
     }
-    const cid = user.chapterId;
+    const cid = chapterId;
     setLoading(true);
     try {
       const [chapterRes, membersRes, activitiesRes, feedRes, eventsRes] = await Promise.allSettled([
@@ -204,10 +207,16 @@ export default function MyChapterPage() {
       if (eventsRes.status === "fulfilled") {
         const allEvents = Array.isArray(eventsRes.value.data) ? eventsRes.value.data : [];
         const isGlobal = chapterRes.status === "fulfilled" && (chapterRes.value.data?.code === "1007" || chapterRes.value.data?.name?.toLowerCase().includes("global"));
-        const filtered = (isGlobal
-          ? allEvents.filter((e: any) => !e.isArchived)
-          : allEvents.filter((e: any) => !e.isArchived && e.locations && e.locations.some((l: any) => l.chapterId === cid))
-        ).slice(0, 3);
+        const filtered = allEvents
+          .filter((event: any) => !event.isArchived && (
+            isGlobal ||
+            event.isForAllMembers ||
+            !event.locations?.length ||
+            event.locations.some((location: any) =>
+              location.chapterId === cid || location.chapter?.code === "1007",
+            )
+          ))
+          .slice(0, 3);
         setChapterEvents(filtered);
       }
     } catch (err) {
@@ -215,7 +224,7 @@ export default function MyChapterPage() {
     } finally {
       setLoading(false);
     }
-  }, [user?.chapterId]);
+  }, [chapterId, isResolvingChapter]);
 
   useEffect(() => { 
     fetchAll();
@@ -228,12 +237,12 @@ export default function MyChapterPage() {
         if (newPost.authorId === user?.id) return;
 
         // If it's a post for our specific chapter
-        if (newPost.chapterId === user?.chapterId) {
+        if (newPost.chapterId === chapterId) {
             const isAtTop = window.scrollY < 100;
             
             if (isAtTop && activeTab === 'feed') {
                 // Auto refresh the feed
-                api.get(`/chapters/${user?.chapterId}/feed?limit=15`).then(res => {
+                api.get(`/chapters/${chapterId}/feed?limit=15`).then(res => {
                     setFeed(res.data.data || []);
                     toast.success(`New chapter insight from ${newPost.authorName}`);
                 });
@@ -247,7 +256,7 @@ export default function MyChapterPage() {
     return () => {
         disconnectFeedSocket();
     };
-  }, [fetchAll, user?.chapterId, user?.id, activeTab]);
+  }, [fetchAll, chapterId, user?.id, activeTab]);
 
   // ── Like post ──────────────────────────────────────────────────────────────
 
@@ -293,12 +302,12 @@ export default function MyChapterPage() {
     }
     
     try {
-      await api.post(`/chapters/${user?.chapterId}/activities`, payload);
+      await api.post(`/chapters/${chapterId}/activities`, payload);
       toast.success("Activity posted!");
       setShowActivityModal(false);
       setActivityForm({ type: "ANNOUNCEMENT", title: "", content: "", eventDate: "", eventLocation: "" });
       // Refresh activities
-      const res = await api.get(`/chapters/${user?.chapterId}/activities?limit=10`);
+      const res = await api.get(`/chapters/${chapterId}/activities?limit=10`);
       setActivities(res.data.data || []);
     } catch (err: any) {
       toast.error(err.response?.data?.message || "Failed to post activity.");
@@ -310,7 +319,7 @@ export default function MyChapterPage() {
   const handleDeleteActivity = async (activityId: string) => {
     if (!confirm("Delete this activity?")) return;
     try {
-      await api.delete(`/chapters/${user?.chapterId}/activities/${activityId}`);
+      await api.delete(`/chapters/${chapterId}/activities/${activityId}`);
       setActivities(prev => prev.filter(a => a.id !== activityId));
       toast.success("Activity deleted.");
     } catch {
@@ -320,7 +329,7 @@ export default function MyChapterPage() {
 
   // ── No Chapter State ─────────────────────────────────────────────────────
 
-  if (!loading && !user?.chapterId) {
+  if (!loading && !isResolvingChapter && !chapterId) {
     return (
       <div className="flex flex-col items-center justify-center h-[60vh] gap-4 text-center p-8 bg-surface rounded-3xl border border-dashed border-border mt-8">
         <Building2 className="size-16 text-tatt-gray opacity-20" />
@@ -539,7 +548,7 @@ export default function MyChapterPage() {
               {newPostsAvailableCount > 0 && (
                 <button
                     onClick={() => {
-                        api.get(`/chapters/${user?.chapterId}/feed?limit=15&excludeSelf=true`).then(res => {
+                        api.get(`/chapters/${chapterId}/feed?limit=15&excludeSelf=true`).then(res => {
                             setFeed(res.data.data || []);
                             setNewPostsAvailableCount(0);
                             window.scrollTo({ top: 300, behavior: 'smooth' });

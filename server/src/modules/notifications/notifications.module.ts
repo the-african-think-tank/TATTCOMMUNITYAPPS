@@ -7,12 +7,13 @@ import { NotificationsController } from './controllers/notifications.controller'
 import { BroadcastsController } from './controllers/broadcasts.controller';
 import { Broadcast } from './entities/broadcast.entity';
 import { User } from '../iam/entities/user.entity';
+import { Chapter } from '../chapters/entities/chapter.entity';
 import { MailModule } from '../../common/mail/mail.module';
 
 @Global()
 @Module({
     imports: [
-        SequelizeModule.forFeature([Notification, Broadcast, User]),
+        SequelizeModule.forFeature([Notification, Broadcast, User, Chapter]),
         MailModule,
     ],
     providers: [NotificationsService, BroadcastsService],

@@ -13,6 +13,7 @@ import { VolunteerFeedback } from './entities/volunteer-feedback.entity';
 import { User } from '../iam/entities/user.entity';
 import { Connection } from '../connections/entities/connection.entity';
 import { ActivityTemplate } from './entities/activity-template.entity';
+import { ChaptersModule } from '../chapters/chapters.module';
 
 @Module({
     imports: [
@@ -28,6 +29,7 @@ import { ActivityTemplate } from './entities/activity-template.entity';
             Connection,
             ActivityTemplate,
         ]),
+        ChaptersModule,
     ],
     controllers: [VolunteersController],
     providers: [VolunteersService, VolunteerGuard],

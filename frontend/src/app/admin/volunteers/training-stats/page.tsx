@@ -6,7 +6,6 @@ import {
     GraduationCap, 
     ArrowLeft,
     Loader2,
-    TrendingUp,
     FileText,
     Video,
     Users,
@@ -15,6 +14,8 @@ import {
 } from "lucide-react";
 import api from "@/services/api";
 import toast from "react-hot-toast";
+import { useAuth } from "@/context/auth-context";
+import { useAssignedChapterId } from "@/hooks/use-assigned-chapter-id";
 
 interface TrainingStat {
     id: string;
@@ -24,15 +25,28 @@ interface TrainingStat {
 }
 
 export default function TrainingStatsPage() {
+    const { user } = useAuth();
+    const isRegionalAdmin = user?.systemRole === "REGIONAL_ADMIN";
+    const { chapterId, isLoading: isResolvingChapter } = useAssignedChapterId();
     const [stats, setStats] = useState<TrainingStat[]>([]);
+    const [learnerCount, setLearnerCount] = useState(0);
+    const [completionAverage, setCompletionAverage] = useState(0);
     const [loading, setLoading] = useState(true);
     const [search, setSearch] = useState("");
 
     const fetchStats = async () => {
+        if (!user || (isRegionalAdmin && (isResolvingChapter || !chapterId))) {
+            setLoading(false);
+            return;
+        }
         setLoading(true);
         try {
-            const { data } = await api.get(`/volunteers/admin/training-stats`);
-            setStats(data);
+            const { data } = await api.get(`/volunteers/admin/training-stats`, {
+                params: { chapterId: isRegionalAdmin ? chapterId : undefined },
+            });
+            setStats(data.resources);
+            setLearnerCount(data.learnerCount);
+            setCompletionAverage(data.completionAverage);
         } catch (error) {
             toast.error("Failed to load training analytics");
             console.error(error);
@@ -43,7 +57,7 @@ export default function TrainingStatsPage() {
 
     useEffect(() => {
         fetchStats();
-    }, []);
+    }, [user?.id, isRegionalAdmin, chapterId, isResolvingChapter]);
 
     const filteredStats = stats.filter(s => s.title.toLowerCase().includes(search.toLowerCase()));
 
@@ -75,17 +89,14 @@ export default function TrainingStatsPage() {
             {/* Top Level Metrics */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                 <div className="bg-surface border border-border rounded-3xl p-6 space-y-2">
-                    <p className="text-[10px] font-black text-tatt-gray uppercase tracking-widest">Global Completion Avg</p>
+                    <p className="text-[10px] font-black text-tatt-gray uppercase tracking-widest">Completion Average</p>
                     <div className="flex items-end gap-3">
-                        <h4 className="text-4xl font-black italic text-foreground tracking-tighter">74%</h4>
-                        <span className="text-green-500 text-xs font-black flex items-center gap-1 mb-1">
-                            +8% <TrendingUp size={12} />
-                        </span>
+                        <h4 className="text-4xl font-black italic text-foreground tracking-tighter">{completionAverage}%</h4>
                     </div>
                 </div>
                  <div className="bg-surface border border-border rounded-3xl p-6 space-y-2">
-                    <p className="text-[10px] font-black text-tatt-gray uppercase tracking-widest">Active Learners</p>
-                    <h4 className="text-4xl font-black italic text-foreground tracking-tighter">142</h4>
+                    <p className="text-[10px] font-black text-tatt-gray uppercase tracking-widest">Chapter Volunteers</p>
+                    <h4 className="text-4xl font-black italic text-foreground tracking-tighter">{learnerCount}</h4>
                 </div>
                 <div className="bg-surface border border-border rounded-3xl p-6 space-y-2">
                     <p className="text-[10px] font-black text-tatt-gray uppercase tracking-widest">Total Modules</p>
