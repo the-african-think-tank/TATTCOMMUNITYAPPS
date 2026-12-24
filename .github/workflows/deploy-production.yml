@@ -9,6 +9,7 @@ on:
 
 env:
   DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+  DOCKERHUB_NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE || secrets.DOCKERHUB_USERNAME }}
   EC2_USERNAME: ${{ secrets.EC2_USERNAME }}
 
 jobs:
@@ -45,8 +46,8 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: |
-            ${{ env.DOCKERHUB_USERNAME }}/tatt-api:production
-            ${{ env.DOCKERHUB_USERNAME }}/tatt-api:production-${{ github.sha }}
+            ${{ env.DOCKERHUB_NAMESPACE }}/tatt-api:production
+            ${{ env.DOCKERHUB_NAMESPACE }}/tatt-api:production-${{ github.sha }}
 
       # Step 6: Build and push Production Frontend Docker image to Docker Hub
       - name: Build & Push Production Frontend
@@ -63,8 +64,8 @@ jobs:
             NEXT_PUBLIC_POSTHOG_HOST=https://us.i.posthog.com
 
           tags: |
-            ${{ env.DOCKERHUB_USERNAME }}/tatt-frontend:production
-            ${{ env.DOCKERHUB_USERNAME }}/tatt-frontend:production-${{ github.sha }}
+            ${{ env.DOCKERHUB_NAMESPACE }}/tatt-frontend:production
+            ${{ env.DOCKERHUB_NAMESPACE }}/tatt-frontend:production-${{ github.sha }}
 
       # Step 7: SSH into EC2 VM, pull latest production images, restart containers, and verify
       - name: Deploy to EC2 Production Environment
@@ -75,8 +76,8 @@ jobs:
           key: ${{ secrets.EC2_SSH_KEY }}
           script: |
             cd ~/TATTDEPLOY
-            docker pull ${{ env.DOCKERHUB_USERNAME }}/tatt-api:production
-            docker pull ${{ env.DOCKERHUB_USERNAME }}/tatt-frontend:production
+            docker pull ${{ env.DOCKERHUB_NAMESPACE }}/tatt-api:production
+            docker pull ${{ env.DOCKERHUB_NAMESPACE }}/tatt-frontend:production
             docker compose --env-file .env.production -p tatt-production -f docker-compose.ksd.yml up -d --force-recreate
             docker image prune -f
             echo "Verifying running Production containers..."

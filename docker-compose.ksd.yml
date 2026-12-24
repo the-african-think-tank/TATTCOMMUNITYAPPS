@@ -22,7 +22,7 @@ services:
       - tatt-network-production
 
   api:
-    image: yayamamoudou/tatt-api:production
+    image: wadleo/tatt-api:production
     container_name: tatt-api-production
     restart: always
     ports:
@@ -62,7 +62,7 @@ services:
       - tatt-network-production
 
   frontend:
-    image: yayamamoudou/tatt-frontend:production
+    image: wadleo/tatt-frontend:production
     container_name: tatt-frontend-production
     restart: always
     ports:

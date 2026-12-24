@@ -22,7 +22,7 @@ services:
       - tatt-network-ec2
 
   api:
-    image: yayamamoudou/tatt-api:staging
+    image: wadleo/tatt-api:staging
     container_name: tatt-api-ec2
     restart: always
     ports:
@@ -62,7 +62,7 @@ services:
       - tatt-network-ec2
 
   frontend:
-    image: yayamamoudou/tatt-frontend:staging
+    image: wadleo/tatt-frontend:staging
     container_name: tatt-frontend-ec2
     restart: always
     ports:

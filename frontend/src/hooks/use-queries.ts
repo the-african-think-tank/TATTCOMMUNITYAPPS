@@ -10,6 +10,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '@/services/api';
 import type { User } from '@/context/auth-context';
+import type { AdminDashboardOverview } from '@/types/admin-dashboard';
 
 // ─── Query Key Registry ────────────────────────────────────────────────────────
 // Centralised key definitions prevent typos and make invalidation easy.
@@ -107,14 +108,14 @@ export function useVolunteerStats() {
 
 // ─── Admin Dashboard ─────────────────────────────────────────────────────────
 export function useAdminDashboardOverview(options?: { enabled?: boolean }) {
-    return useQuery({
+    return useQuery<AdminDashboardOverview>({
         queryKey: QUERY_KEYS.dashboardOverview,
-        queryFn: async () => {
-            const { data } = await api.get('/dashboard/overview');
+        queryFn: async (): Promise<AdminDashboardOverview> => {
+            const { data } = await api.get<AdminDashboardOverview>('/dashboard/overview');
             return data;
         },
         staleTime: 5 * 60 * 1000,
-        enabled: options?.enabled,
+        enabled: options?.enabled ?? true,
     });
 }
 

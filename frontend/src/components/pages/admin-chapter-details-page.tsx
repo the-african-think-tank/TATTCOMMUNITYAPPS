@@ -7,7 +7,7 @@ export function AdminChapterDetailsPage() {
     const { chapterId } = useParams();
     return (
         <RegionalDirectorDashboard
-            initialChapterId={typeof chapterId === 'string' ? chapterId : undefined}
+            {...(typeof chapterId === 'string' ? { initialChapterId: chapterId } : {})}
             isSuperAdminView={true}
         />
     );
