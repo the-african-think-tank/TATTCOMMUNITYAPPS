@@ -9,6 +9,7 @@ on:
 
 env:
   DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+  DOCKERHUB_NAMESPACE: ${{ vars.DOCKERHUB_NAMESPACE || secrets.DOCKERHUB_USERNAME }}
   EC2_USERNAME: ${{ secrets.EC2_USERNAME }}
 
 jobs:
@@ -45,8 +46,8 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: |
-            ${{ env.DOCKERHUB_USERNAME }}/tatt-api:staging
-            ${{ env.DOCKERHUB_USERNAME }}/tatt-api:staging-${{ github.sha }}
+            ${{ env.DOCKERHUB_NAMESPACE }}/tatt-api:staging
+            ${{ env.DOCKERHUB_NAMESPACE }}/tatt-api:staging-${{ github.sha }}
 
       # Step 6: Build and push Staging Frontend Docker image to Docker Hub
       - name: Build & Push Staging Frontend
@@ -61,8 +62,8 @@ jobs:
             NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_51TrcC0PFrQabPyhVDEB07cQJLylaqBQgRTim936glLCu9ZlUJsl1V8a1CjmUrkE4O2iq7dG6lqUJ8a4CUeQQFAq500naAa01Dt
 
           tags: |
-            ${{ env.DOCKERHUB_USERNAME }}/tatt-frontend:staging
-            ${{ env.DOCKERHUB_USERNAME }}/tatt-frontend:staging-${{ github.sha }}
+            ${{ env.DOCKERHUB_NAMESPACE }}/tatt-frontend:staging
+            ${{ env.DOCKERHUB_NAMESPACE }}/tatt-frontend:staging-${{ github.sha }}
 
       # Step 7: SSH into EC2 VM, pull latest staging images, restart containers, and verify
       - name: Deploy to EC2 Staging Environment
@@ -73,8 +74,8 @@ jobs:
           key: ${{ secrets.EC2_SSH_KEY }}
           script: |
             cd ~/TATTDEPLOY
-            docker pull ${{ env.DOCKERHUB_USERNAME }}/tatt-api:staging
-            docker pull ${{ env.DOCKERHUB_USERNAME }}/tatt-frontend:staging
+            docker pull ${{ env.DOCKERHUB_NAMESPACE }}/tatt-api:staging
+            docker pull ${{ env.DOCKERHUB_NAMESPACE }}/tatt-frontend:staging
             docker compose --env-file .env -p tatt-staging -f docker-compose.ec2.yml up -d --force-recreate
             docker image prune -f
             echo "Verifying running Staging containers..."

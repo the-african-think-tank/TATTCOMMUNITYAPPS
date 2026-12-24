@@ -19,8 +19,8 @@ This document outlines the complete deployment workflow for the TATT platform. W
 ### Architecture
 - **Staging Environment**: `staff.theafricanthinktank.com`
 - **Production Environment**: `community.theafricanthinktank.com`
-- **Docker Hub**: Images are pushed to `tatt/tatt-*`
-- **Server**: EC2 instance at `34.230.78.110`
+- **Docker Hub**: Images are pushed to `wadleo/tatt-*`
+- **Server**: EC2 instance at `100.54.201.188`
 
 ---
 
@@ -29,16 +29,27 @@ You need access to the TATT Docker Hub organization:
 
 | Image | Purpose |
 |-------|---------|
-| `tatt/tatt-api:staging` | Staging API |
-| `tatt/tatt-frontend:staging` | Staging Frontend |
-| `tatt/tatt-api:production` | Production API |
-| `tatt/tatt-frontend:production` | Production Frontend |
+| `wadleo/tatt-api:staging` | Staging API |
+| `wadleo/tatt-frontend:staging` | Staging Frontend |
+| `wadleo/tatt-api:production` | Production API |
+| `wadleo/tatt-frontend:production` | Production Frontend |
 
 ### Login to Docker Hub
 ```bash
 docker login
 # Use your Docker Hub credentials (you need push access)
 ```
+
+### GitHub Actions Credentials
+Both the staging and production workflows use these repository settings:
+
+| Setting | Type | Value |
+|---------|------|-------|
+| `DOCKERHUB_USERNAME` | Actions secret | Docker Hub account username associated with the access token |
+| `DOCKERHUB_TOKEN` | Actions secret | Docker Hub access token with read and write access to the image repositories |
+| `DOCKERHUB_NAMESPACE` | Actions variable | Docker Hub account or organization that owns the `tatt-api` and `tatt-frontend` repositories (currently `tatt`) |
+
+The login username and image namespace are intentionally separate. The account that owns `DOCKERHUB_TOKEN` must have permission to push to the namespace repositories. If Docker Hub reports insufficient scopes, create a token with write access and update `DOCKERHUB_TOKEN`; ensure the namespace is correct.
 
 ---
 
@@ -49,10 +60,10 @@ docker login
 #### Staging API
 ```bash
 # Build API
-docker build --platform linux/amd64 --no-cache -t tatt/tatt-api:staging -f server/Dockerfile ./server
+docker build --platform linux/amd64 --no-cache -t wadleo/tatt-api:staging -f server/Dockerfile ./server
 
 # Push to Docker Hub
-docker push tatt/tatt-api:staging
+docker push wadleo/tatt-api:staging
 ```
 
 #### Staging Frontend
@@ -61,12 +72,12 @@ docker push tatt/tatt-api:staging
 docker build --platform linux/amd64 --no-cache \
   --build-arg NEXT_PUBLIC_API_URL="https://staff.theafricanthinktank.com/api" \
   --build-arg NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_test_..." \
-  -t tatt/tatt-frontend:staging \
+  -t wadleo/tatt-frontend:staging \
   -f frontend/Dockerfile \
   ./frontend
 
 # Push to Docker Hub
-docker push tatt/tatt-frontend:staging
+docker push wadleo/tatt-frontend:staging
 ```
 
 ---
@@ -76,10 +87,10 @@ docker push tatt/tatt-frontend:staging
 #### Production API
 ```bash
 # Build API
-docker build --platform linux/amd64 --no-cache -t tatt/tatt-api:production -f server/Dockerfile ./server
+docker build --platform linux/amd64 --no-cache -t wadleo/tatt-api:production -f server/Dockerfile ./server
 
 # Push to Docker Hub
-docker push tatt/tatt-api:production
+docker push wadleo/tatt-api:production
 ```
 
 #### Production Frontend
@@ -88,12 +99,12 @@ docker push tatt/tatt-api:production
 docker build --platform linux/amd64 --no-cache \
   --build-arg NEXT_PUBLIC_API_URL="https://community.theafricanthinktank.com/api" \
   --build-arg NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_live_..." \
-  -t tatt/tatt-frontend:production \
+  -t wadleo/tatt-frontend:production \
   -f frontend/Dockerfile \
   ./frontend
 
 # Push to Docker Hub
-docker push tatt/tatt-frontend:production
+docker push wadleo/tatt-frontend:production
 ```
 
 ---
@@ -102,14 +113,14 @@ docker push tatt/tatt-frontend:production
 
 ### 1. SSH into EC2
 ```bash
-ssh -i ~/.ssh/your-key.pem ubuntu@34.230.78.110
+ssh -i ~/.ssh/your-key.pem ubuntu@100.54.201.188
 ```
 
 ### 2. Pull Latest Images
 ```bash
 cd ~/TATTDEPLOY
-docker pull tatt/tatt-api:staging
-docker pull tatt/tatt-frontend:staging
+docker pull wadleo/tatt-api:staging
+docker pull wadleo/tatt-frontend:staging
 ```
 
 ### 3. Deploy Staging
@@ -138,14 +149,14 @@ curl https://staff.theafricanthinktank.com/api/billing/plans
 
 ### 1. SSH into EC2
 ```bash
-ssh -i ~/.ssh/your-key.pem ubuntu@34.230.78.110
+ssh -i ~/.ssh/your-key.pem ubuntu@100.54.201.188
 ```
 
 ### 2. Pull Production Images
 ```bash
 cd ~/TATTDEPLOY
-docker pull tatt/tatt-api:production
-docker pull tatt/tatt-frontend:production
+docker pull wadleo/tatt-api:production
+docker pull wadleo/tatt-frontend:production
 ```
 
 ### 3. Deploy Production
@@ -175,8 +186,8 @@ curl https://community.theafricanthinktank.com/api/billing/plans
 ### Rollback Staging
 ```bash
 # Pull previous version (replace with specific tag)
-docker pull tatt/tatt-api:staging-prev
-docker pull tatt/tatt-frontend:staging-prev
+docker pull wadleo/tatt-api:staging-prev
+docker pull wadleo/tatt-frontend:staging-prev
 
 # Update compose file to use previous tag, then redeploy
 docker-compose -f docker-compose.ec2.yml --env-file .env up -d --force-recreate
@@ -185,8 +196,8 @@ docker-compose -f docker-compose.ec2.yml --env-file .env up -d --force-recreate
 ### Rollback Production
 ```bash
 # Pull previous version (replace with specific tag)
-docker pull tatt/tatt-api:production-prev
-docker pull tatt/tatt-frontend:production-prev
+docker pull wadleo/tatt-api:production-prev
+docker pull wadleo/tatt-frontend:production-prev
 
 # Update compose file to use previous tag, then redeploy
 docker-compose -f docker-compose.ksd.yml --env-file .env.production up -d --force-recreate
@@ -254,9 +265,9 @@ docker exec tatt-frontend-production env | grep -E "NEXT_PUBLIC_API_URL|NEXT_PUB
 ### Staging Commands
 | Action | Command |
 |--------|---------|
-| Build API | `docker build --no-cache -t tatt/tatt-api:staging -f server/Dockerfile ./server` |
-| Build Frontend | `docker build --no-cache --build-arg NEXT_PUBLIC_API_URL="https://staff.theafricanthinktank.com/api" --build-arg NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_test_..." -t tatt/tatt-frontend:staging -f frontend/Dockerfile ./frontend` |
-| Push Images | `docker push tatt/tatt-api:staging && docker push tatt/tatt-frontend:staging` |
+| Build API | `docker build --no-cache -t wadleo/tatt-api:staging -f server/Dockerfile ./server` |
+| Build Frontend | `docker build --no-cache --build-arg NEXT_PUBLIC_API_URL="https://staff.theafricanthinktank.com/api" --build-arg NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_test_..." -t wadleo/tatt-frontend:staging -f frontend/Dockerfile ./frontend` |
+| Push Images | `docker push wadleo/tatt-api:staging && docker push wadleo/tatt-frontend:staging` |
 | Deploy | `docker-compose -f docker-compose.ec2.yml --env-file .env up -d --force-recreate` |
 | Seed Stripe Catalog | `make stripe-seed-staging` *(or `docker exec -it tatt-api-ec2 npm run stripe:seed-catalog`)* |
 | Check Logs | `docker-compose -f docker-compose.ec2.yml logs -f` |
@@ -264,9 +275,9 @@ docker exec tatt-frontend-production env | grep -E "NEXT_PUBLIC_API_URL|NEXT_PUB
 ### Production Commands
 | Action | Command |
 |--------|---------|
-| Build API | `docker build --no-cache -t tatt/tatt-api:production -f server/Dockerfile ./server` |
-| Build Frontend | `docker build --no-cache --build-arg NEXT_PUBLIC_API_URL="https://community.theafricanthinktank.com/api" --build-arg NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_live_..." -t tatt/tatt-frontend:production -f frontend/Dockerfile ./frontend` |
-| Push Images | `docker push tatt/tatt-api:production && docker push tatt/tatt-frontend:production` |
+| Build API | `docker build --no-cache -t wadleo/tatt-api:production -f server/Dockerfile ./server` |
+| Build Frontend | `docker build --no-cache --build-arg NEXT_PUBLIC_API_URL="https://community.theafricanthinktank.com/api" --build-arg NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="pk_live_..." -t wadleo/tatt-frontend:production -f frontend/Dockerfile ./frontend` |
+| Push Images | `docker push wadleo/tatt-api:production && docker push wadleo/tatt-frontend:production` |
 | Deploy | `docker-compose -f docker-compose.ksd.yml --env-file .env.production up -d --force-recreate` |
 | Seed Stripe Catalog | `make stripe-seed-prod` *(or `docker exec -it tatt-api-production npm run stripe:seed-catalog`)* |
 | Check Logs | `docker-compose -f docker-compose.ksd.yml logs -f` |
