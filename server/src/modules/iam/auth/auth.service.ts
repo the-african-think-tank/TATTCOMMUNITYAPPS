@@ -5,13 +5,14 @@ import {
     ConflictException,
     ForbiddenException,
     Logger,
+    NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/sequelize';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
-import { Op } from 'sequelize';
+import { Op, UniqueConstraintError } from 'sequelize';
 import Stripe from 'stripe';
 import { SystemSettingsService } from '../../system-settings/system-settings.service';
 import { User } from '../entities/user.entity';
@@ -23,6 +24,7 @@ import { TwoFactorService } from '../../security/two-factor.service';
 import { Chapter } from '../../chapters/entities/chapter.entity';
 import { ProfessionalInterest } from '../../interests/entities/interest.entity';
 import { CommunityIndustry } from '../../industries/entities/industry.entity';
+import { archiveSoftDeletedUserEmail } from '../users/archive-soft-deleted-user-email';
 
 export interface AuthResponse {
     access_token: string;
@@ -245,6 +247,7 @@ export class AuthService {
         }
 
         const hashedPassword = await bcrypt.hash(dto.password, 12);
+        await archiveSoftDeletedUserEmail(this.userRepository, dto.email);
         const user = await this.userRepository.create({
             firstName: dto.firstName,
             lastName: dto.lastName,
@@ -285,6 +288,7 @@ export class AuthService {
 
         const inviteToken = crypto.randomBytes(32).toString('hex');
         const tokenHash = await bcrypt.hash(inviteToken, 10);
+        await archiveSoftDeletedUserEmail(this.userRepository, dto.email);
 
         const user = await this.userRepository.create({
             firstName: dto.firstName,
@@ -464,24 +468,38 @@ export class AuthService {
 
         const hashedPassword = await bcrypt.hash(dto.password, 12);
 
-        const user = await this.userRepository.create({
-            firstName: dto.firstName,
-            lastName: dto.lastName,
-            email: dto.email,
-            password: hashedPassword,
-            professionTitle: dto.professionTitle,
-            industryId: dto.industryId,
-            chapterId: dto.chapterId,
-            systemRole: SystemRole.COMMUNITY_MEMBER,
-            communityTier: dto.communityTier,
-            isActive: true,
-            isApproved: true,
-            stripeCustomerId,
-            subscriptionExpiresAt,
-            billingCycle: dto.billingCycle,
-            hasAutoPayEnabled: true,
-            passwordChangedAt: new Date(),
-        });
+        await archiveSoftDeletedUserEmail(this.userRepository, dto.email);
+
+        let user: User;
+        try {
+            user = await this.userRepository.create({
+                firstName: dto.firstName,
+                lastName: dto.lastName,
+                email: dto.email,
+                password: hashedPassword,
+                professionTitle: dto.professionTitle,
+                industryId: dto.industryId,
+                chapterId: dto.chapterId,
+                systemRole: SystemRole.COMMUNITY_MEMBER,
+                communityTier: dto.communityTier,
+                isActive: true,
+                isApproved: true,
+                stripeCustomerId,
+                subscriptionExpiresAt,
+                billingCycle: dto.billingCycle,
+                hasAutoPayEnabled: true,
+                passwordChangedAt: new Date(),
+            });
+        } catch (error) {
+            if (
+                error instanceof UniqueConstraintError &&
+                (Object.prototype.hasOwnProperty.call(error.fields ?? {}, 'email') ||
+                    error.errors.some(({ path }) => path === 'email'))
+            ) {
+                throw new ConflictException('Email address already in use. Please sign in or reset your password.');
+            }
+            throw error;
+        }
 
         if (dto.interestIds?.length > 0) {
             await user.$set('interests', dto.interestIds);
@@ -498,7 +516,9 @@ export class AuthService {
     // ─── FORGOT PASSWORD ────────────────────────────────────────────────────
     async forgotPassword(dto: ForgotPasswordDto) {
         const user = await this.userRepository.findOne({ where: { email: dto.email } });
-        if (!user) return { message: 'If that email exists, a reset link has been sent.' };
+        if (!user) {
+            throw new NotFoundException('No account found with this email address.');
+        }
 
         const resetTokenRaw = crypto.randomBytes(32).toString('hex');
         const resetTokenHash = await bcrypt.hash(resetTokenRaw, 10);
@@ -528,7 +548,7 @@ export class AuthService {
             }
         }
 
-        return { message: 'If that email exists, a reset link has been sent.' };
+        return { message: 'Password reset email sent.' };
     }
 
 

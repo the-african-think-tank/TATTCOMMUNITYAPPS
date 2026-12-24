@@ -20,6 +20,7 @@ import {
 } from './dto/auth.schemas';
 import { RolesGuard } from '../../../common/guards/roles.guard';
 import { Roles } from '../../../common/decorators/roles.decorator';
+import { Throttle } from '@nestjs/throttler';
 import { SystemRole } from '../enums/roles.enum';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { Public } from '../../../common/decorators/public.decorator';
@@ -145,9 +146,11 @@ export class AuthController {
     @ApiBody({ type: ForgotPasswordDto })
     @ApiResponse({
         status: 200,
-        description: 'Email dispatched if address is registered (always 200 to prevent user enumeration).',
+        description: 'Password reset email dispatched.',
         type: GenericAuthMessageResponseSchema,
     })
+    @ApiResponse({ status: 404, description: 'No account found with this email address.' })
+    @Throttle({ default: { ttl: 60000, limit: 5 } })
     @Post('password/forgot')
     @HttpCode(HttpStatus.OK)
     async forgotPassword(@Body() forgotDto: ForgotPasswordDto) {
