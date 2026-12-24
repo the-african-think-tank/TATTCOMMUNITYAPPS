@@ -15,6 +15,21 @@ server {
         proxy_set_header X-Forwarded-Proto $scheme;
     }
 
+    # Socket.IO polling and websocket upgrades must reach the API, not Next.js.
+    location /socket.io {
+        proxy_pass http://localhost:5001;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_read_timeout 75s;
+        proxy_send_timeout 75s;
+    }
+
     location /api/ {
         client_max_body_size 500M;
         add_header 'Access-Control-Allow-Origin' 'https://community.theafricanthinktank.com' always;

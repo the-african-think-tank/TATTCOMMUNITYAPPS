@@ -112,8 +112,14 @@ export function NotificationDropdown() {
         const base = isAdmin ? "/admin" : "/dashboard";
 
         switch (type) {
-            case NotificationType.NEW_MESSAGE:
-                return `${base}/messages/${data?.connectionId || ""}`;
+            case NotificationType.NEW_MESSAGE: {
+                const connectionId = data?.connectionId;
+                if (!connectionId) return `${base}/messages?tab=messages`;
+                const encodedConnectionId = encodeURIComponent(connectionId);
+                return isAdmin
+                    ? `/admin/messages?connectionId=${encodedConnectionId}`
+                    : `/dashboard/messages?tab=messages&connectionId=${encodedConnectionId}`;
+            }
             case NotificationType.CONNECTION_REQUEST:
                 return isAdmin ? "/admin/membership-center" : "/dashboard/messages?tab=pending";
             case NotificationType.CONNECTION_ACCEPTED:
