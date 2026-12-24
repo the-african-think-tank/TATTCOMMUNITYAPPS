@@ -1,7 +1,7 @@
 import { Controller, Get, Post, Body, Patch, Param, Query, UseGuards, Request, Logger } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { BusinessDirectoryService } from './business-directory.service';
-import { CreateBusinessApplicationDto, UpdateBusinessStatusDto, UpdateBusinessAdminDto } from './dto/business-directory.dto';
+import { CreateBusinessApplicationDto, UpdateBusinessStatusDto, UpdateBusinessAdminDto, UpdateMyBusinessProfileDto } from './dto/business-directory.dto';
 import { JwtAuthGuard } from '../iam/auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -38,6 +38,13 @@ export class BusinessDirectoryController {
     @ApiOperation({ summary: 'Create or update the authenticated user\'s own business profile (auto-approves if Kiongozi)' })
     async upsertMyProfile(@Body() dto: CreateBusinessApplicationDto, @Request() req: any) {
         return this.businessDirectoryService.upsertMyBusiness(req.user.id, dto, req.user.communityTier);
+    }
+
+    @Patch('profile-managed')
+    @Roles(SystemRole.COMMUNITY_MEMBER, SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.MODERATOR)
+    @ApiOperation({ summary: 'Update the authenticated user\'s existing business profile' })
+    async updateMyProfile(@Body() dto: UpdateMyBusinessProfileDto, @Request() req: any) {
+        return this.businessDirectoryService.updateMyBusinessProfile(req.user.id, dto);
     }
 
     @Public()

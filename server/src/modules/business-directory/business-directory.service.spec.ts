@@ -156,6 +156,27 @@ describe('BusinessDirectoryService', () => {
     });
   });
 
+  describe('updateMyBusinessProfile', () => {
+    it("updates only the authenticated user's existing business profile fields", async () => {
+      const existingBiz = { ...mockBusinessPartner, update: jest.fn().mockResolvedValue(true) };
+      const dto = { name: 'Updated Business' };
+      mockBusinessPartnerModel.findOne.mockResolvedValue(existingBiz);
+
+      await service.updateMyBusinessProfile('user-123', dto);
+
+      expect(model.findOne).toHaveBeenCalledWith({ where: { submittedById: 'user-123' } });
+      expect(existingBiz.update).toHaveBeenCalledWith(dto);
+    });
+
+    it('rejects profile edits when the user has not submitted a business application', async () => {
+      mockBusinessPartnerModel.findOne.mockResolvedValue(null);
+
+      await expect(service.updateMyBusinessProfile('user-123', { name: 'Updated Business' }))
+        .rejects.toThrow(NotFoundException);
+      expect(model.create).not.toHaveBeenCalled();
+    });
+  });
+
   describe('updateStatus', () => {
     it('should update status to APPROVED and send email', async () => {
       const biz = { ...mockBusinessPartner, status: 'PENDING', save: jest.fn().mockResolvedValue(true) };

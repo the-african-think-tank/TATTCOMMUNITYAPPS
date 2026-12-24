@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException, Logger, ConflictException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { BusinessPartner } from './entities/business-partner.entity';
-import { CreateBusinessApplicationDto, UpdateBusinessStatusDto, UpdateBusinessAdminDto } from './dto/business-directory.dto';
+import { CreateBusinessApplicationDto, UpdateBusinessStatusDto, UpdateBusinessAdminDto, UpdateMyBusinessProfileDto } from './dto/business-directory.dto';
 import { MailService } from '../../common/mail/mail.service';
 import { User } from '../iam/entities/user.entity';
 import { Partnership } from '../partnerships/entities/partnership.entity';
@@ -242,6 +242,18 @@ export class BusinessDirectoryService {
             this.logger.error(`[BusinessDirectoryService] Error fetching business for user ${userId}:`, error.stack);
             throw error;
         }
+    }
+
+    async updateMyBusinessProfile(userId: string, dto: UpdateMyBusinessProfileDto) {
+        const business = await this.businessPartnerModel.findOne({
+            where: { submittedById: userId },
+        });
+        if (!business) {
+            throw new NotFoundException('Business profile not found. Submit a business application before editing it.');
+        }
+
+        await business.update(dto);
+        return business;
     }
 
     async upsertMyBusiness(userId: string, dto: CreateBusinessApplicationDto, userTier: string) {
