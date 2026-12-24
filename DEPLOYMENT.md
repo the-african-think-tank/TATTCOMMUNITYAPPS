@@ -47,7 +47,7 @@ Both the staging and production workflows use these repository settings:
 |---------|------|-------|
 | `DOCKERHUB_USERNAME` | Actions secret | Docker Hub account username associated with the access token |
 | `DOCKERHUB_TOKEN` | Actions secret | Docker Hub access token with read and write access to the image repositories |
-| `DOCKERHUB_NAMESPACE` | Actions variable | Docker Hub account or organization that owns the `tatt-api` and `tatt-frontend` repositories (currently `tatt`) |
+| `DOCKERHUB_NAMESPACE` | Actions variable | Docker Hub account or organization that owns the `tatt-api` and `tatt-frontend` repositories (currently `wadleo`, matching both compose files) |
 
 The login username and image namespace are intentionally separate. The account that owns `DOCKERHUB_TOKEN` must have permission to push to the namespace repositories. If Docker Hub reports insufficient scopes, create a token with write access and update `DOCKERHUB_TOKEN`; ensure the namespace is correct.
 

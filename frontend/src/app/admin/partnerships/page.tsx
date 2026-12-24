@@ -263,8 +263,7 @@ export default function PartnershipsPage() {
         }
     };
 
-    const handleDeletePartner = async (id: string, e: React.MouseEvent) => {
-        e.stopPropagation();
+    const handleDeletePartner = async (id: string) => {
         if (!window.confirm("Are you sure you want to delete this partnership? This action cannot be undone.")) return;
 
         try {
