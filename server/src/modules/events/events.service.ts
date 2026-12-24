@@ -11,7 +11,7 @@ import { Chapter } from '../chapters/entities/chapter.entity';
 import { CreateEventDto } from './dto/create-event.dto';
 import { RegisterEventDto } from './dto/register-event.dto';
 import { SystemRole, CommunityTier, AccountFlags } from '../iam/enums/roles.enum';
-import { Op } from 'sequelize';
+import { Op, type WhereOptions } from 'sequelize';
 import Stripe from 'stripe';
 import { MailService } from '../../common/mail/mail.service';
 import { NotificationsService } from '../notifications/services/notifications.service';
@@ -76,12 +76,35 @@ export class EventsService {
         }
 
         if (admin.systemRole === SystemRole.REGIONAL_ADMIN) {
-            if (!admin.chapterId) {
+            const chapterConditions: WhereOptions[] = [
+                { regionalManagerId: admin.id },
+                { associateRegionalDirectorId: admin.id },
+            ];
+            if (admin.chapterId) {
+                chapterConditions.unshift({ id: admin.chapterId });
+            }
+
+            const assignedChapters = await Chapter.findAll({
+                attributes: ['id'],
+                where: { [Op.or]: chapterConditions },
+            });
+            const assignedChapterIds = new Set(assignedChapters.map(chapter => chapter.id));
+            const requestedChapterId = dto.locations?.[0]?.chapterId;
+
+            if (requestedChapterId && !assignedChapterIds.has(requestedChapterId)) {
+                throw new ForbiddenException('You can only create events for a chapter assigned to you.');
+            }
+
+            const chapterId = requestedChapterId
+                || (admin.chapterId && assignedChapterIds.has(admin.chapterId) ? admin.chapterId : undefined)
+                || (assignedChapters.length === 1 ? assignedChapters[0].id : undefined);
+
+            if (!chapterId) {
                 throw new BadRequestException('Regional admin is not associated with any chapter.');
             }
             dto.isForAllMembers = false;
             dto.locations = [{
-                chapterId: admin.chapterId,
+                chapterId,
                 address: dto.locations?.[0]?.address || 'TBD',
             }];
         }

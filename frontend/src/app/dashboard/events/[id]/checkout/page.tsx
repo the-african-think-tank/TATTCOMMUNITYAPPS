@@ -1,16 +1,14 @@
 "use client";
 
 import React, { useMemo, useState, useEffect, Suspense } from "react";
-import { useSearchParams, useRouter, useParams } from "next/navigation";
+import { useRouter, useParams } from "next/navigation";
+import { isAxiosError } from "axios";
 import {
     CreditCard,
     MapPin,
     Lock,
     ArrowLeft,
     ShieldCheck,
-    CheckCircle,
-    Calendar,
-    User,
     Loader2,
     CalendarCheck,
     Trophy
@@ -18,6 +16,7 @@ import {
 import api from "@/services/api";
 import { toast } from "react-hot-toast";
 import { useAuth } from "@/context/auth-context";
+import type { EventItem } from "@/types/events";
 
 const fmt = (n: number) => {
     const rounded = Math.round(n * 100) / 100;
@@ -30,14 +29,14 @@ function EventCheckoutContent() {
     const id = params?.id as string;
     const { user } = useAuth();
 
-    const [event, setEvent] = useState<any>(null);
+    const [event, setEvent] = useState<EventItem | null>(null);
     const [loading, setLoading] = useState(true);
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     useEffect(() => {
         const fetchData = async () => {
             try {
-                const eventResp = await api.get(`/events/${id}`);
+                const eventResp = await api.get<EventItem>(`/events/${id}`);
                 setEvent(eventResp.data);
             } catch (err) {
                 console.error("Failed to fetch checkout data", err);
@@ -66,15 +65,26 @@ function EventCheckoutContent() {
         e.preventDefault();
         setIsSubmitting(true);
         try {
-            await api.post(`/events/${id}/register`, {
+            const { data } = await api.post<{
+                checkoutUrl?: string;
+                registration?: { id?: string };
+            }>(`/events/${id}/register`, {
                 isBusinessRegistration: false,
-                paymentMethodId: "pm_card_visa", // MOCK
             });
-            toast.success("Registration & Payment Successful!");
-            router.push(`/dashboard/events/${id}/success`);
-        } catch (err: any) {
+            if (data.checkoutUrl) {
+                window.location.assign(data.checkoutUrl);
+                return;
+            }
+
+            toast.success("Registration successful!");
+            router.push(`/dashboard/events/${id}/success${data.registration?.id ? `?regId=${data.registration.id}` : ""}`);
+        } catch (err: unknown) {
             console.error("Payment failed", err);
-            toast.error(err?.response?.data?.message || "Payment failed. Please try again.");
+            const responseMessage = isAxiosError<{ message?: string | string[] }>(err)
+                ? err.response?.data?.message
+                : undefined;
+            const message = Array.isArray(responseMessage) ? responseMessage[0] : responseMessage;
+            toast.error(message || "Payment failed. Please try again.");
         } finally {
             setIsSubmitting(false);
         }
@@ -113,7 +123,7 @@ function EventCheckoutContent() {
                     </div>
 
                     <form onSubmit={handleCompletePayment} className="space-y-10">
-                        {/* Payment Method Section styled like the upgrade page */}
+                        {/* Card details are collected by Stripe Checkout, not by this app. */}
                         <section className="space-y-6">
                             <div className="flex items-center gap-3">
                                 <div className="size-10 rounded-xl bg-tatt-lime/10 flex items-center justify-center text-tatt-lime">
@@ -123,46 +133,13 @@ function EventCheckoutContent() {
                             </div>
 
                             <div className="space-y-4 p-6 border-2 border-tatt-lime/30 rounded-2xl bg-surface shadow-sm">
-                                <label className="text-[10px] font-black text-foreground uppercase tracking-widest block mb-4">Credit or Debit Card</label>
-
-                                <div className="space-y-3">
-                                    <div className="relative">
-                                        <input
-                                            className="w-full p-4 pl-12 border border-border rounded-xl focus:ring-2 focus:ring-tatt-lime outline-none transition-all bg-background text-foreground placeholder:text-tatt-gray font-medium"
-                                            placeholder="4242 4242 4242 4242"
-                                            type="text"
-                                            required
-                                        />
-                                        <CreditCard className="absolute left-4 top-4.5 text-tatt-gray h-5 w-5" />
-                                    </div>
-                                    <div className="grid grid-cols-2 gap-3">
-                                        <div className="relative">
-                                            <input
-                                                className="w-full p-4 pl-12 border border-border rounded-xl focus:ring-2 focus:ring-tatt-lime outline-none bg-background text-foreground placeholder:text-tatt-gray font-medium"
-                                                placeholder="MM / YY"
-                                                type="text"
-                                                required
-                                            />
-                                            <Calendar className="absolute left-4 top-4.5 text-tatt-gray h-5 w-5" />
-                                        </div>
-                                        <div className="relative">
-                                            <input
-                                                className="w-full p-4 pl-12 border border-border rounded-xl focus:ring-2 focus:ring-tatt-lime outline-none bg-background text-foreground placeholder:text-tatt-gray font-medium"
-                                                placeholder="CVC"
-                                                type="text"
-                                                required
-                                            />
-                                            <Lock className="absolute left-4 top-4.5 text-tatt-gray h-5 w-5" />
-                                        </div>
-                                    </div>
-                                    <div className="relative">
-                                        <input
-                                            className="w-full p-4 pl-12 border border-border rounded-xl focus:ring-2 focus:ring-tatt-lime outline-none bg-background text-foreground placeholder:text-tatt-gray font-medium"
-                                            placeholder="Cardholder Name"
-                                            type="text"
-                                            required
-                                        />
-                                        <User className="absolute left-4 top-4.5 text-tatt-gray h-5 w-5" />
+                                <div className="flex items-start gap-4">
+                                    <ShieldCheck className="h-6 w-6 text-tatt-lime shrink-0" />
+                                    <div>
+                                        <p className="text-sm font-bold text-foreground">Pay securely with Stripe</p>
+                                        <p className="text-xs text-tatt-gray mt-1">
+                                            You’ll enter your card details on Stripe’s secure checkout page. TATT does not collect or store your card details.
+                                        </p>
                                     </div>
                                 </div>
                             </div>
@@ -175,7 +152,7 @@ function EventCheckoutContent() {
                                 className="w-full bg-tatt-lime hover:brightness-105 active:scale-[0.98] text-tatt-black font-black py-5 px-8 rounded-2xl transition-all shadow-xl shadow-tatt-lime/20 flex items-center justify-center gap-4 group disabled:opacity-60 disabled:grayscale uppercase tracking-[0.2em] text-xs"
                             >
                                 {isSubmitting ? <Loader2 className="h-5 w-5 animate-spin" /> : <ShieldCheck className="h-5 w-5 group-hover:scale-110 transition-transform" />}
-                                {isSubmitting ? "Finalizing Transmission..." : `Complete Registration • $${price.toFixed(2)}`}
+                                {isSubmitting ? "Redirecting to Stripe..." : `Continue to Secure Payment • $${price.toFixed(2)}`}
                             </button>
                             <p className="text-center text-[10px] font-bold text-tatt-gray mt-4 flex items-center justify-center gap-1.5 uppercase tracking-widest">
                                 <Lock className="h-3 w-3" />
@@ -258,7 +235,7 @@ function EventCheckoutContent() {
                         {/* Social Proof / Security */}
                         <div className="p-6 bg-background border border-dashed border-border rounded-2xl">
                             <p className="text-[11px] text-tatt-gray font-medium leading-relaxed italic">
-                                "TATT events are high-frequency gatherings of African diaspora leadership. Your purchase supports sustainable ecosystem growth."
+                                &quot;TATT events are high-frequency gatherings of African diaspora leadership. Your purchase supports sustainable ecosystem growth.&quot;
                             </p>
                         </div>
                     </div>

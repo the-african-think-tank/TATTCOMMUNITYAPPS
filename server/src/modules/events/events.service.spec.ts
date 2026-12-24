@@ -1,0 +1,118 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { getModelToken } from '@nestjs/sequelize';
+import { ForbiddenException } from '@nestjs/common';
+import { Op } from 'sequelize';
+import { Chapter } from '../chapters/entities/chapter.entity';
+import { User } from '../iam/entities/user.entity';
+import { SystemRole } from '../iam/enums/roles.enum';
+import { MailService } from '../../common/mail/mail.service';
+import { NotificationsService } from '../notifications/services/notifications.service';
+import { BroadcastsService } from '../notifications/services/broadcasts.service';
+import { SystemSettingsService } from '../system-settings/system-settings.service';
+import { Event } from './entities/event.entity';
+import { EventChapter } from './entities/event-chapter.entity';
+import { EventGuest } from './entities/event-guest.entity';
+import { EventRegistration } from './entities/event-registration.entity';
+import { EventType } from './enums/event-type.enum';
+import { CreateEventDto } from './dto/create-event.dto';
+import { EventsService } from './events.service';
+
+describe('EventsService', () => {
+    let service: EventsService;
+    let chapterFindAll: jest.SpyInstance;
+
+    const assignedChapterId = 'c52a184c-9441-4f37-8b2f-ef7e4f50e832';
+    const event = {
+        id: 'event-1',
+        title: 'Chapter event',
+        dateTime: new Date('2026-07-01T18:00:00.000Z'),
+        type: EventType.EVENT,
+        isForAllMembers: false,
+        targetMembershipTiers: [],
+        locations: [{ chapterId: assignedChapterId }],
+    };
+
+    const eventModel = { create: jest.fn() };
+    const eventChapterModel = { create: jest.fn() };
+    const eventGuestModel = { create: jest.fn() };
+    const eventRegistrationModel = {};
+    const userModel = {};
+    const broadcastsService = { createSystemBroadcast: jest.fn() };
+
+    let module: TestingModule;
+
+    beforeEach(async () => {
+        chapterFindAll = jest.spyOn(Chapter, 'findAll').mockResolvedValue([{ id: assignedChapterId } as Chapter]);
+        eventModel.create.mockResolvedValue(event);
+        eventChapterModel.create.mockResolvedValue({});
+        broadcastsService.createSystemBroadcast.mockResolvedValue({});
+
+        module = await Test.createTestingModule({
+            providers: [
+                EventsService,
+                { provide: getModelToken(Event), useValue: eventModel },
+                { provide: getModelToken(EventChapter), useValue: eventChapterModel },
+                { provide: getModelToken(EventGuest), useValue: eventGuestModel },
+                { provide: getModelToken(EventRegistration), useValue: eventRegistrationModel },
+                { provide: getModelToken(User), useValue: userModel },
+                { provide: MailService, useValue: {} },
+                { provide: NotificationsService, useValue: {} },
+                { provide: BroadcastsService, useValue: broadcastsService },
+                { provide: SystemSettingsService, useValue: {} },
+            ],
+        }).compile();
+
+        service = module.get(EventsService);
+    });
+
+    afterEach(async () => {
+        await module.close();
+        jest.restoreAllMocks();
+        jest.clearAllMocks();
+    });
+
+    const createDto = (chapterId: string): CreateEventDto => ({
+        title: 'Chapter event',
+        description: 'A regional chapter event',
+        dateTime: '2026-07-01T18:00:00.000Z',
+        type: EventType.EVENT,
+        isForAllMembers: false,
+        locations: [{ chapterId, address: 'Online' }],
+    });
+
+    it('allows a regional admin to create an event for an assigned chapter without user.chapterId', async () => {
+        const admin = {
+            id: 'regional-admin-1',
+            systemRole: SystemRole.REGIONAL_ADMIN,
+        } as User;
+
+        await service.createEvent(admin, createDto(assignedChapterId));
+
+        expect(chapterFindAll).toHaveBeenCalledWith({
+            attributes: ['id'],
+            where: {
+                [Op.or]: [
+                    { regionalManagerId: admin.id },
+                    { associateRegionalDirectorId: admin.id },
+                ],
+            },
+        });
+        expect(eventChapterModel.create).toHaveBeenCalledWith({
+            eventId: event.id,
+            chapterId: assignedChapterId,
+            address: 'Online',
+        });
+    });
+
+    it('rejects a regional admin attempting to create an event for an unassigned chapter', async () => {
+        const admin = {
+            id: 'regional-admin-1',
+            systemRole: SystemRole.REGIONAL_ADMIN,
+        } as User;
+
+        await expect(service.createEvent(admin, createDto('another-chapter-id')))
+            .rejects.toBeInstanceOf(ForbiddenException);
+
+        expect(eventModel.create).not.toHaveBeenCalled();
+    });
+});
