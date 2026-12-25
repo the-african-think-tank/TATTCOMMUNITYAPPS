@@ -42,9 +42,9 @@ export class BusinessDirectoryController {
 
     @Patch('profile-managed')
     @Roles(SystemRole.COMMUNITY_MEMBER, SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.MODERATOR)
-    @ApiOperation({ summary: 'Update the authenticated user\'s existing business profile' })
+    @ApiOperation({ summary: 'Create or update the authenticated user\'s managed business profile' })
     async updateMyProfile(@Body() dto: UpdateMyBusinessProfileDto, @Request() req: any) {
-        return this.businessDirectoryService.updateMyBusinessProfile(req.user.id, dto);
+        return this.businessDirectoryService.updateMyBusinessProfile(req.user.id, dto, req.user.communityTier);
     }
 
     @Public()

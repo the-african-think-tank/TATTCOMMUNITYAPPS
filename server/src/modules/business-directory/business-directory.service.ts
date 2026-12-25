@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Logger, ConflictException } from '@nestjs/common';
+import { Injectable, NotFoundException, Logger, ConflictException, BadRequestException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { BusinessPartner } from './entities/business-partner.entity';
 import { CreateBusinessApplicationDto, UpdateBusinessStatusDto, UpdateBusinessAdminDto, UpdateMyBusinessProfileDto } from './dto/business-directory.dto';
@@ -244,16 +244,46 @@ export class BusinessDirectoryService {
         }
     }
 
-    async updateMyBusinessProfile(userId: string, dto: UpdateMyBusinessProfileDto) {
+    async updateMyBusinessProfile(userId: string, dto: UpdateMyBusinessProfileDto, userTier: string) {
         const business = await this.businessPartnerModel.findOne({
             where: { submittedById: userId },
         });
-        if (!business) {
-            throw new NotFoundException('Business profile not found. Submit a business application before editing it.');
+        if (business) {
+            await business.update(dto);
+            return business;
         }
 
-        await business.update(dto);
-        return business;
+        const requiredFields = ['name', 'category', 'locationText', 'perkOffer', 'contactEmail'] as const;
+        const missingFields = requiredFields.filter((field) => !dto[field]?.trim());
+        if (missingFields.length) {
+            throw new BadRequestException(`Required business profile fields are missing: ${missingFields.join(', ')}`);
+        }
+
+        const status = userTier === 'KIONGOZI' ? 'APPROVED' : 'PENDING';
+        const createdBusiness = await this.businessPartnerModel.create({
+            ...dto,
+            missionAlignment: '',
+            submittedById: userId,
+            status,
+        });
+
+        if (createdBusiness.contactEmail) {
+            if (status === 'APPROVED') {
+                this.mailService.sendBusinessApprovedEmail(
+                    createdBusiness.contactEmail,
+                    createdBusiness.contactName || 'Valued Partner',
+                    createdBusiness.name
+                );
+            } else {
+                this.mailService.sendBusinessSubmissionEmail(
+                    createdBusiness.contactEmail,
+                    createdBusiness.contactName || 'Valued Partner',
+                    createdBusiness.name
+                );
+            }
+        }
+
+        return createdBusiness;
     }
 
     async upsertMyBusiness(userId: string, dto: CreateBusinessApplicationDto, userTier: string) {
