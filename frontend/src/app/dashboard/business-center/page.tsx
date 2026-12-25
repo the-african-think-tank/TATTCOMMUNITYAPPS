@@ -18,6 +18,8 @@ import {
 import Link from "next/link";
 import api from "@/services/api";
 import { analytics } from "@/lib/analytics";
+import { useAuth } from "@/context/auth-context";
+import { UpgradeReminderModal } from "@/components/molecules/upgrade-reminder-modal";
 
 
 interface BusinessPartner {
@@ -111,6 +113,7 @@ const FilterSelect = ({
 };
 
 export default function MemberBusinessCenter() {
+  const { user, isLoading: authLoading } = useAuth();
   const [businesses, setBusinesses] = useState<BusinessPartner[]>([]);
   const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState('All');
@@ -118,6 +121,9 @@ export default function MemberBusinessCenter() {
   const [chapters, setChapters] = useState<{id: string, name: string}[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [hasBusiness, setHasBusiness] = useState(false);
+  const [upgradePromptOpen, setUpgradePromptOpen] = useState(false);
+  const isFreeMember = user?.communityTier === 'FREE';
+  const requiresUpgrade = authLoading || isFreeMember;
 
   const categories = ['All', 'Agriculture & Food', 'Technology & Innovation', 'Healthcare & Wellness', 'Creative & Media', 'Finance & FinTech', 'Manufacturing & Trade', 'Education & Research'];
 
@@ -165,6 +171,12 @@ export default function MemberBusinessCenter() {
   };
 
   const handleTrackClick = async (bizId: string, websiteUrl: string) => {
+    if (authLoading) return;
+    if (isFreeMember) {
+      setUpgradePromptOpen(true);
+      return;
+    }
+
     analytics.trackBusinessContactClicked({
       id: bizId,
       websiteUrl,
@@ -209,7 +221,7 @@ export default function MemberBusinessCenter() {
           </p>
           <div className="flex flex-col sm:flex-row items-center gap-6">
             {!hasBusiness ? (
-              <Link 
+              <Link
                 href="/dashboard/business-center/apply"
                 className="w-full sm:w-auto bg-tatt-lime text-tatt-black px-10 py-4 rounded-2xl font-black text-sm shadow-xl shadow-tatt-lime/20 hover:scale-105 active:scale-95 transition-all flex items-center justify-center gap-2"
               >
@@ -227,6 +239,19 @@ export default function MemberBusinessCenter() {
       </div>
 
       {/* Filters & Search */}
+      {isFreeMember && (
+        <div className="flex flex-col sm:flex-row items-center justify-between gap-4 rounded-2xl border border-tatt-lime/30 bg-tatt-lime/5 p-5">
+          <p className="text-sm font-semibold text-foreground">
+            Upgrade your membership to view business details, contact information, and partner perks.
+          </p>
+          <Link
+            href="/dashboard/upgrade"
+            className="shrink-0 rounded-xl bg-tatt-lime px-5 py-3 text-xs font-black uppercase tracking-widest text-tatt-black"
+          >
+            Upgrade
+          </Link>
+        </div>
+      )}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
         <div className="flex flex-col sm:flex-row items-center gap-6 flex-1 max-w-4xl">
            <FilterSelect 
@@ -295,40 +320,54 @@ export default function MemberBusinessCenter() {
                   {biz.name}
                 </h3>
                 
-                <div className="flex flex-wrap items-center justify-center gap-1.5 text-tatt-gray text-[9px] font-black uppercase tracking-wider mb-4">
-                  <div className="flex items-center gap-1 bg-background border border-border/80 px-2.5 py-0.5 rounded-full">
-                    <MapPin size={10} className="text-tatt-lime shrink-0" />
-                    <span className="truncate max-w-[100px]">{biz.locationText || 'Global'}</span>
-                  </div>
-                  <div className="flex items-center gap-1 bg-background border border-border/80 px-2.5 py-0.5 rounded-full">
-                    <Building2 size={10} className="text-tatt-lime shrink-0" />
-                    <span className="truncate max-w-[100px]">{biz.chapter?.name || 'TATT HQ'}</span>
-                  </div>
-                </div>
+                {!isFreeMember && (
+                  <>
+                    <div className="flex flex-wrap items-center justify-center gap-1.5 text-tatt-gray text-[9px] font-black uppercase tracking-wider mb-4">
+                      <div className="flex items-center gap-1 bg-background border border-border/80 px-2.5 py-0.5 rounded-full">
+                        <MapPin size={10} className="text-tatt-lime shrink-0" />
+                        <span className="truncate max-w-[100px]">{biz.locationText || 'Global'}</span>
+                      </div>
+                      <div className="flex items-center gap-1 bg-background border border-border/80 px-2.5 py-0.5 rounded-full">
+                        <Building2 size={10} className="text-tatt-lime shrink-0" />
+                        <span className="truncate max-w-[100px]">{biz.chapter?.name || 'TATT HQ'}</span>
+                      </div>
+                    </div>
 
-                <div className="w-full bg-background/60 border border-border/80 rounded-xl p-3.5 mb-4 text-left relative group/perk">
-                  <div className="flex items-center gap-1.5 mb-1.5">
-                    <Zap size={12} className="text-tatt-lime fill-tatt-lime" />
-                    <span className="text-[9px] font-black uppercase tracking-widest text-tatt-gray">Member Perk</span>
-                  </div>
-                  <p className="text-xs font-medium text-foreground/90 line-clamp-2 leading-relaxed">
-                    {biz.perkOffer}
-                  </p>
-                </div>
+                    <div className="w-full bg-background/60 border border-border/80 rounded-xl p-3.5 mb-4 text-left relative group/perk">
+                      <div className="flex items-center gap-1.5 mb-1.5">
+                        <Zap size={12} className="text-tatt-lime fill-tatt-lime" />
+                        <span className="text-[9px] font-black uppercase tracking-widest text-tatt-gray">Member Perk</span>
+                      </div>
+                      <p className="text-xs font-medium text-foreground/90 line-clamp-2 leading-relaxed">
+                        {biz.perkOffer}
+                      </p>
+                    </div>
+                  </>
+                )}
               </div>
 
               <div className="relative z-10 pt-3 border-t border-border/80 flex items-center justify-between gap-3">
-                <Link 
-                  href={`/dashboard/business-center/${biz.id}`}
-                  className="text-[11px] font-black uppercase tracking-wider text-tatt-gray hover:text-foreground transition-colors flex items-center gap-1 cursor-pointer"
-                >
-                  <Globe size={13} /> View Details
-                </Link>
+                {requiresUpgrade ? (
+                  <button
+                    disabled={authLoading}
+                    onClick={() => setUpgradePromptOpen(true)}
+                    className="text-[11px] font-black uppercase tracking-wider text-tatt-gray hover:text-foreground transition-colors flex items-center gap-1 cursor-pointer"
+                  >
+                    <Globe size={13} /> {authLoading ? 'Checking Access' : 'Upgrade to View Details'}
+                  </button>
+                ) : (
+                  <Link
+                    href={`/dashboard/business-center/${biz.id}`}
+                    className="text-[11px] font-black uppercase tracking-wider text-tatt-gray hover:text-foreground transition-colors flex items-center gap-1 cursor-pointer"
+                  >
+                    <Globe size={13} /> View Details
+                  </Link>
+                )}
                 <button 
                   onClick={() => handleTrackClick(biz.id, biz.website)}
                   className="bg-tatt-lime text-tatt-black font-black text-[9px] uppercase tracking-widest px-4 py-2 rounded-lg flex items-center gap-1.5 hover:brightness-110 active:scale-95 transition-all shadow-sm shadow-tatt-lime/10 cursor-pointer whitespace-nowrap"
                 >
-                  Redeem Perk <ArrowRight size={12} strokeWidth={3} />
+                  {isFreeMember ? 'Upgrade to Access' : 'Redeem Perk'} <ArrowRight size={12} strokeWidth={3} />
                 </button>
               </div>
             </div>
@@ -351,6 +390,7 @@ export default function MemberBusinessCenter() {
           </Link>
         )}
       </div>
+      <UpgradeReminderModal isOpen={upgradePromptOpen} onClose={() => setUpgradePromptOpen(false)} />
     </div>
   );
 }

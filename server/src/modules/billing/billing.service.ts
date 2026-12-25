@@ -183,9 +183,12 @@ export class BillingService {
 
         const expiresAt = new Date(currentPeriodEnd * 1000);
         user.subscriptionExpiresAt = expiresAt;
-        // A successful charge voids any prior cancellation intent.
-        user.pendingTier = null;
-        user.hasAutoPayEnabled = true;
+        user.hasAutoPayEnabled = !(subscriptionResp as any).cancel_at_period_end;
+        if ((subscriptionResp as any).cancel_at_period_end) {
+            user.pendingTier = CommunityTier.FREE;
+        } else if (user.pendingTier === CommunityTier.FREE) {
+            user.pendingTier = null;
+        }
         await user.save();
 
         // LOG REVENUE TRANSACTION
@@ -220,10 +223,22 @@ export class BillingService {
         if (!user) return;
 
         const isAutoPayEnabled = !subscription.cancel_at_period_end;
+        let changed = false;
         if (user.hasAutoPayEnabled !== isAutoPayEnabled) {
             user.hasAutoPayEnabled = isAutoPayEnabled;
+            changed = true;
+        }
+        if (subscription.cancel_at_period_end && user.pendingTier !== CommunityTier.FREE) {
+            user.pendingTier = CommunityTier.FREE;
+            changed = true;
+        } else if (!subscription.cancel_at_period_end && user.pendingTier === CommunityTier.FREE) {
+            user.pendingTier = null;
+            changed = true;
+        }
+
+        if (changed) {
             await user.save();
-            this.logger.log(`User ${user.email} auto-pay status updated to: ${isAutoPayEnabled}`);
+            this.logger.log(`User ${user.email} subscription cancellation state synchronized: auto-pay ${isAutoPayEnabled}`);
         }
     }
 
@@ -250,6 +265,7 @@ export class BillingService {
             where: {
                 communityTier: { [Op.ne]: CommunityTier.FREE },
                 pendingTier: CommunityTier.FREE,
+                hasAutoPayEnabled: false,
                 subscriptionExpiresAt: {
                     [Op.and]: {
                         [Op.gte]: new Date(),
@@ -502,36 +518,44 @@ export class BillingService {
         const user = await this.userRepository.findByPk(userId);
         if (!user || !user.stripeCustomerId) throw new Error('Subscription not found');
 
-        try {
-            const subscriptions = await (await this.getStripe()).subscriptions.list({
-                customer: user.stripeCustomerId,
-                status: 'active',
-                limit: 1
-            });
+        const apiKey = (await this.settingsService.getRawValue('STRIPE_SECRET_KEY')) || process.env.STRIPE_SECRET_KEY;
+        const isStripeCustomer = !user.stripeCustomerId.startsWith('cus_mock');
+        if (isStripeCustomer && !this.isStripeConfigured(apiKey)) {
+            throw new BadRequestException('Stripe billing is unavailable. Auto-pay was not changed.');
+        }
 
-            if (subscriptions.data.length === 0) {
-                // Just update local flag if no active Stripe sub found (might be a mock or already manual)
-                user.hasAutoPayEnabled = enabled;
-                await user.save();
-                return { message: `Auto-pay ${enabled ? 'enabled' : 'disabled'} locally.` };
+        try {
+            if (isStripeCustomer) {
+                const stripe = await this.getStripe();
+                const subscriptions = await stripe.subscriptions.list({
+                    customer: user.stripeCustomerId,
+                    status: 'active',
+                    limit: 100
+                });
+                if (subscriptions.data.length === 0) {
+                    throw new BadRequestException('No active Stripe subscription was found. Auto-pay was not changed.');
+                }
+
+                await Promise.all(subscriptions.data.map((subscription) =>
+                    stripe.subscriptions.update(subscription.id, {
+                        cancel_at_period_end: !enabled
+                    })
+                ));
             }
 
-            const subscription = subscriptions.data[0];
-            await (await this.getStripe()).subscriptions.update(subscription.id, {
-                cancel_at_period_end: !enabled
-            });
-
             user.hasAutoPayEnabled = enabled;
-            // Re-enabling auto-pay rescinds any pending cancellation.
-            if (enabled) {
+            if (enabled && user.pendingTier === CommunityTier.FREE) {
                 user.pendingTier = null;
+            } else if (!enabled) {
+                user.pendingTier = CommunityTier.FREE;
             }
             await user.save();
 
             return { message: `Auto-pay successfully ${enabled ? 'enabled' : 'disabled'}.` };
         } catch (err: any) {
             this.logger.error(`Failed to toggle auto-pay for user ${userId}: ${err.message}`);
-            throw new Error(`Failed to update auto-pay: ${err.message}`);
+            if (err instanceof BadRequestException) throw err;
+            throw new BadRequestException('Failed to update auto-pay with Stripe. Your membership settings were not changed.');
         }
     }
 
@@ -543,25 +567,33 @@ export class BillingService {
         }
 
         const apiKey = (await this.settingsService.getRawValue('STRIPE_SECRET_KEY')) || process.env.STRIPE_SECRET_KEY;
-        const isStripeActive = this.isStripeConfigured(apiKey) && user.stripeCustomerId && !user.stripeCustomerId.startsWith('cus_mock');
+        const isStripeCustomer = Boolean(user.stripeCustomerId && !user.stripeCustomerId.startsWith('cus_mock'));
+        if (isStripeCustomer && !this.isStripeConfigured(apiKey)) {
+            throw new BadRequestException('Stripe billing is unavailable. Your cancellation was not scheduled.');
+        }
 
-        if (isStripeActive) {
+        if (isStripeCustomer) {
             try {
                 const stripe = await this.getStripe();
                 const subscriptions = await stripe.subscriptions.list({
                     customer: user.stripeCustomerId!,
                     status: 'active',
-                    limit: 1
+                    limit: 100
                 });
 
-                if (subscriptions.data.length > 0) {
-                    const subId = subscriptions.data[0].id;
-                    await stripe.subscriptions.update(subId, {
-                        cancel_at_period_end: true,
-                    });
+                if (subscriptions.data.length === 0) {
+                    throw new BadRequestException('No active Stripe subscription was found. Your cancellation was not scheduled.');
                 }
+
+                await Promise.all(subscriptions.data.map((subscription) =>
+                    stripe.subscriptions.update(subscription.id, {
+                        cancel_at_period_end: true,
+                    })
+                ));
             } catch (err: any) {
                 this.logger.error(`Stripe subscription cancellation error for user ${userId}: ${err.message}`);
+                if (err instanceof BadRequestException) throw err;
+                throw new BadRequestException('Could not schedule cancellation with Stripe. Your membership settings were not changed.');
             }
         }
 
@@ -799,6 +831,7 @@ export class BillingService {
 
             // 2. Create or Update Subscription
             const apiKey = (await this.settingsService.getRawValue('STRIPE_SECRET_KEY')) || process.env.STRIPE_SECRET_KEY;
+            let stripePeriodEnd: Date | null = null;
             if (this.isStripeConfigured(apiKey)) {
                 const stripe = await this.getStripe();
 
@@ -825,10 +858,11 @@ export class BillingService {
                     limit: 1
                 });
 
+                let subscription: Stripe.Subscription;
                 if (subscriptions.data.length > 0) {
                     // Update existing
                     const subId = subscriptions.data[0].id;
-                    await stripe.subscriptions.update(subId, {
+                    subscription = await stripe.subscriptions.update(subId, {
                         items: [{
                             id: subscriptions.data[0].items.data[0].id,
                             price: stripePriceId
@@ -838,25 +872,38 @@ export class BillingService {
                     });
                 } else {
                     // Create new
-                    await stripe.subscriptions.create({
+                    subscription = await stripe.subscriptions.create({
                         customer: user.stripeCustomerId!,
                         items: [{ price: stripePriceId }],
                         discounts: activeDiscount?.stripeCouponId ? [{ coupon: activeDiscount.stripeCouponId }] : undefined,
                         expand: ['latest_invoice.payment_intent'],
                     });
                 }
+
+                if (!['active', 'trialing'].includes(subscription.status)) {
+                    throw new BadRequestException('Stripe has not confirmed the recurring payment. Your membership was not activated.');
+                }
+
+                const currentPeriodEnd = (subscription as any).current_period_end;
+                if (currentPeriodEnd) {
+                    stripePeriodEnd = new Date(currentPeriodEnd * 1000);
+                }
             } else {
                 this.logger.warn(`Simulating Stripe Subscription for Tier: ${tier}`);
             }
 
             // 3. Update User Local State
-            const durationMonths = billingCycle === 'YEARLY' ? 13 : 1;
-            const expiresAt = new Date();
-            expiresAt.setMonth(expiresAt.getMonth() + durationMonths);
+            const durationMonths = billingCycle === 'YEARLY' ? 12 : 1;
+            const expiresAt = stripePeriodEnd || new Date();
+            if (!stripePeriodEnd) {
+                expiresAt.setMonth(expiresAt.getMonth() + durationMonths);
+            }
 
             user.communityTier = tier;
             user.subscriptionExpiresAt = expiresAt;
             user.billingCycle = billingCycle;
+            user.hasAutoPayEnabled = true;
+            user.pendingTier = null;
             await user.save();
 
             // LOG REVENUE TRANSACTION (Simulate amount from tier if it's a mock)
@@ -891,6 +938,7 @@ export class BillingService {
             };
         } catch (err: any) {
             this.logger.error('Subscription Error', err.message);
+            if (err instanceof BadRequestException) throw err;
             throw new Error(`Failed to process subscription: ${err.message}`);
         }
     }
@@ -951,14 +999,27 @@ export class BillingService {
         }
 
         let paymentIntentId = session.payment_intent as string;
+        let stripePeriodEnd: Date | null = null;
 
-        if (!paymentIntentId && session.subscription) {
+        if (session.subscription) {
             try {
-                const subscription = await stripe.subscriptions.retrieve(session.subscription as string);
-                const latestInvoiceId = typeof subscription.latest_invoice === 'string' ? subscription.latest_invoice : (subscription.latest_invoice as any)?.id;
-                if (latestInvoiceId) {
-                    const invoice = await stripe.invoices.retrieve(latestInvoiceId);
-                    paymentIntentId = (invoice as any).payment_intent as string;
+                const subscriptionId = typeof session.subscription === 'string'
+                    ? session.subscription
+                    : session.subscription.id;
+                const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+                const currentPeriodEnd = (subscription as any).current_period_end;
+                if (currentPeriodEnd) {
+                    stripePeriodEnd = new Date(currentPeriodEnd * 1000);
+                }
+
+                if (!paymentIntentId) {
+                    const latestInvoiceId = typeof subscription.latest_invoice === 'string'
+                        ? subscription.latest_invoice
+                        : (subscription.latest_invoice as any)?.id;
+                    if (latestInvoiceId) {
+                        const invoice = await stripe.invoices.retrieve(latestInvoiceId);
+                        paymentIntentId = (invoice as any).payment_intent as string;
+                    }
                 }
             } catch (e) {
                 this.logger.warn(`Could not retrieve latest invoice for subscription ${session.subscription}`);
@@ -975,15 +1036,18 @@ export class BillingService {
             user.stripeCustomerId = session.customer as string;
         }
         user.hasAutoPayEnabled = true;
+        user.pendingTier = null;
 
         // Update tier and cycle
         user.communityTier = tier;
         user.billingCycle = cycle;
 
-        // Set expiration date (1 month or 1 year)
+        // Use Stripe's billing period end when the checkout created a subscription.
         const durationMonths = cycle === 'YEARLY' ? 12 : 1;
-        const expiresAt = new Date();
-        expiresAt.setMonth(expiresAt.getMonth() + durationMonths);
+        const expiresAt = stripePeriodEnd || new Date();
+        if (!stripePeriodEnd) {
+            expiresAt.setMonth(expiresAt.getMonth() + durationMonths);
+        }
         user.subscriptionExpiresAt = expiresAt;
 
         if (!user.flags.includes(AccountFlags.ONBOARDING_COMPLETED)) {

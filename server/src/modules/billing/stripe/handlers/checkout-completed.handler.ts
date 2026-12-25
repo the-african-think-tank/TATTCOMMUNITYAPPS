@@ -67,11 +67,23 @@ export class CheckoutCompletedHandler implements IStripeWebhookHandler {
             user.stripeCustomerId = session.customer as string;
         }
 
+        let stripePeriodEnd: Date | null = null;
+
         // 2. If upgrading, safely cancel any prior active subscriptions so user is not double-billed on renewal
         if (session.customer && session.subscription) {
             try {
                 const stripe = await this.stripeClient.getClient();
-                const currentSubId = typeof session.subscription === 'string' ? session.subscription : (session.subscription as any)?.id;
+                const currentSubId = typeof session.subscription === 'string' ? session.subscription : session.subscription.id;
+                try {
+                    const currentSubscription = await stripe.subscriptions.retrieve(currentSubId);
+                    const currentPeriodEnd = (currentSubscription as any).current_period_end;
+                    if (currentPeriodEnd) {
+                        stripePeriodEnd = new Date(currentPeriodEnd * 1000);
+                    }
+                } catch (subscriptionErr: any) {
+                    this.logger.warn(`Could not retrieve subscription period end for ${currentSubId}: ${subscriptionErr.message}`);
+                }
+
                 const subs = await stripe.subscriptions.list({
                     customer: session.customer as string,
                     status: 'active',
@@ -91,11 +103,14 @@ export class CheckoutCompletedHandler implements IStripeWebhookHandler {
         user.communityTier = tier;
         user.billingCycle = cycle;
         user.hasAutoPayEnabled = true;
+        user.pendingTier = null;
 
-        // 3. Set expiry date (1 month or 12 months)
+        // 3. Use Stripe's billing period end when available.
         const durationMonths = cycle === 'YEARLY' ? 12 : 1;
-        const expiresAt = new Date();
-        expiresAt.setMonth(expiresAt.getMonth() + durationMonths);
+        const expiresAt = stripePeriodEnd || new Date();
+        if (!stripePeriodEnd) {
+            expiresAt.setMonth(expiresAt.getMonth() + durationMonths);
+        }
         user.subscriptionExpiresAt = expiresAt;
 
         // 4. Mark onboarding as complete

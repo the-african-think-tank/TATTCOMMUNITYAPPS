@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/sequelize';
 import Stripe from 'stripe';
 import { IStripeWebhookHandler } from '../interfaces/webhook-handler.interface';
 import { User } from '../../../iam/entities/user.entity';
+import { CommunityTier } from '../../../iam/enums/roles.enum';
 
 @Injectable()
 export class SubscriptionUpdatedHandler implements IStripeWebhookHandler {
@@ -19,22 +20,35 @@ export class SubscriptionUpdatedHandler implements IStripeWebhookHandler {
         const user = await this.userRepo.findOne({ where: { stripeCustomerId: customerId } });
         if (!user) return;
 
-        // 1. Sync auto-pay status
+        let changed = false;
+
+        // Keep local cancellation state aligned with Stripe, including changes made in the Stripe portal.
         const isAutoPayEnabled = !subscription.cancel_at_period_end;
         if (user.hasAutoPayEnabled !== isAutoPayEnabled) {
             user.hasAutoPayEnabled = isAutoPayEnabled;
-            await user.save();
-            this.logger.log(`User ${user.email} auto-pay status updated to: ${isAutoPayEnabled}`);
+            changed = true;
+        }
+        if (subscription.cancel_at_period_end && user.pendingTier !== CommunityTier.FREE) {
+            user.pendingTier = CommunityTier.FREE;
+            changed = true;
+        } else if (!subscription.cancel_at_period_end && user.pendingTier === CommunityTier.FREE) {
+            user.pendingTier = null;
+            changed = true;
         }
 
-        // 2. Sync period end if updated
+        // Sync the period end when the subscription period changes.
         const currentPeriodEnd = (subscription as any).current_period_end;
         if (currentPeriodEnd) {
             const newExpiry = new Date(currentPeriodEnd * 1000);
             if (!user.subscriptionExpiresAt || user.subscriptionExpiresAt.getTime() !== newExpiry.getTime()) {
                 user.subscriptionExpiresAt = newExpiry;
-                await user.save();
+                changed = true;
             }
+        }
+
+        if (changed) {
+            await user.save();
+            this.logger.log(`Synchronized subscription state for ${user.email}. Auto-pay enabled: ${isAutoPayEnabled}`);
         }
     }
 }

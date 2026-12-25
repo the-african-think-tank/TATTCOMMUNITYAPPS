@@ -128,7 +128,7 @@ export class BillingController {
     @ApiBearerAuth()
     @ApiOperation({
         summary: 'Get upcoming renewals (Admin only)',
-        description: 'Returns members on monthly plans without auto-pay whose subscription expires within the next 7 days.'
+        description: 'Returns members with a pending cancellation and auto-pay disabled whose membership expires within the next 7 days.'
     })
     @ApiResponse({ status: 200, description: 'List of members needing renewal notification.', type: [SubscriberSchema] })
     @UseGuards(JwtAuthGuard, RolesGuard)

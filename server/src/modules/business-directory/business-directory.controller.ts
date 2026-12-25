@@ -1,4 +1,4 @@
-import { Controller, Get, Post, Body, Patch, Param, Query, UseGuards, Request, Logger } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Query, UseGuards, Request, Logger, ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { BusinessDirectoryService } from './business-directory.service';
 import { CreateBusinessApplicationDto, UpdateBusinessStatusDto, UpdateBusinessAdminDto, UpdateMyBusinessProfileDto } from './dto/business-directory.dto';
@@ -6,7 +6,7 @@ import { JwtAuthGuard } from '../iam/auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Public } from '../../common/decorators/public.decorator';
-import { SystemRole } from '../iam/enums/roles.enum';
+import { CommunityTier, SystemRole } from '../iam/enums/roles.enum';
 
 @ApiTags('Business Directory & Partnerships')
 @ApiBearerAuth()
@@ -76,10 +76,24 @@ export class BusinessDirectoryController {
     @ApiQuery({ name: 'category', required: false })
     @ApiQuery({ name: 'chapterId', required: false })
     async findAllForMembers(
+        @Request() req: any,
         @Query('category') category?: string,
         @Query('chapterId') chapterId?: string,
     ) {
-        return this.businessDirectoryService.findAll('APPROVED', category, chapterId);
+        const businesses = await this.businessDirectoryService.findAll('APPROVED', category, chapterId);
+        if (req.user.systemRole !== SystemRole.COMMUNITY_MEMBER || req.user.communityTier !== CommunityTier.FREE) {
+            return businesses;
+        }
+
+        return businesses.map((business: any) => {
+            const preview = typeof business.toJSON === 'function' ? business.toJSON() : business;
+            return {
+                id: preview.id,
+                name: preview.name,
+                category: preview.category,
+                logoUrl: preview.logoUrl,
+            };
+        });
     }
 
     @Get('stats')
@@ -92,7 +106,10 @@ export class BusinessDirectoryController {
     @Get(':id')
     @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.MODERATOR, SystemRole.COMMUNITY_MEMBER)
     @ApiOperation({ summary: 'Get business details' })
-    async findOne(@Param('id') id: string) {
+    async findOne(@Param('id') id: string, @Request() req: any) {
+        if (req.user.systemRole === SystemRole.COMMUNITY_MEMBER && req.user.communityTier === CommunityTier.FREE) {
+            throw new ForbiddenException('Upgrade your membership to view business details and redeem partner perks.');
+        }
         return this.businessDirectoryService.findOne(id);
     }
 
@@ -115,7 +132,10 @@ export class BusinessDirectoryController {
     @Post(':id/click')
     @Roles(SystemRole.COMMUNITY_MEMBER, SystemRole.ADMIN, SystemRole.SUPERADMIN)
     @ApiOperation({ summary: 'Track a click/redemption for a business perk' })
-    async trackClick(@Param('id') id: string) {
+    async trackClick(@Param('id') id: string, @Request() req: any) {
+        if (req.user.systemRole === SystemRole.COMMUNITY_MEMBER && req.user.communityTier === CommunityTier.FREE) {
+            throw new ForbiddenException('Upgrade your membership to redeem partner perks.');
+        }
         return this.businessDirectoryService.trackClick(id);
     }
 

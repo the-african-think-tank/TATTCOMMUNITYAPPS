@@ -7,6 +7,7 @@ import { CommunityTier } from '../../../iam/enums/roles.enum';
 import { NotificationsService } from '../../../notifications/services/notifications.service';
 import { NotificationType } from '../../../notifications/entities/notification.entity';
 import { MailService } from '../../../../common/mail/mail.service';
+import { StripeClientService } from '../services/stripe-client.service';
 
 @Injectable()
 export class SubscriptionDeletedHandler implements IStripeWebhookHandler {
@@ -17,6 +18,7 @@ export class SubscriptionDeletedHandler implements IStripeWebhookHandler {
         @InjectModel(User) private readonly userRepo: typeof User,
         private readonly notificationsService: NotificationsService,
         private readonly mailService: MailService,
+        private readonly stripeClient: StripeClientService,
     ) {}
 
     async handle(event: Stripe.Event): Promise<void> {
@@ -26,6 +28,23 @@ export class SubscriptionDeletedHandler implements IStripeWebhookHandler {
         const customerId = subscription.customer as string;
         const user = await this.userRepo.findOne({ where: { stripeCustomerId: customerId } });
         if (!user) return;
+
+        const stripe = await this.stripeClient.getClient();
+        const subscriptions = await stripe.subscriptions.list({
+            customer: customerId,
+            status: 'all',
+            limit: 100,
+        });
+        const hasOtherBillableSubscription = subscriptions.data.some((otherSubscription) =>
+            otherSubscription.id !== subscription.id &&
+            ['active', 'trialing', 'past_due'].includes(otherSubscription.status)
+        );
+        if (hasOtherBillableSubscription) {
+            this.logger.warn(
+                `Ignoring deletion of subscription ${subscription.id}; customer ${customerId} has another billable subscription.`,
+            );
+            return;
+        }
 
         const previousTier = user.communityTier;
         user.communityTier = CommunityTier.FREE;
