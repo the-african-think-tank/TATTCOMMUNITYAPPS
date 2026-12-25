@@ -69,6 +69,10 @@ export class Partnership extends Model {
     redemptionLink: string;
 
     @AllowNull(true)
+    @Column(DataType.TEXT)
+    redemptionInstructions: string;
+
+    @AllowNull(true)
     @Column(DataType.STRING)
     contactName: string;
 

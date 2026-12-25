@@ -281,6 +281,15 @@ export default function PartnershipDetailsPage() {
                    </div>
                 </div>
 
+                {!isLocked && partnership.redemptionInstructions && (
+                  <div className="mt-10 rounded-2xl border border-border bg-background p-6">
+                    <h4 className="font-black text-lg mb-2">Website Navigation Instructions</h4>
+                    <p className="text-sm text-tatt-gray font-medium leading-relaxed whitespace-pre-line">
+                      {partnership.redemptionInstructions}
+                    </p>
+                  </div>
+                )}
+
                 {isLocked ? (
                   <Link 
                     href="/dashboard/upgrade"
