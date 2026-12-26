@@ -34,6 +34,7 @@ import {
 import Link from "next/link";
 import MembershipCard from "@/components/molecules/MembershipCard";
 import { MemberBenefits } from "@/components/organisms/member-benefits";
+import { UpgradeReminderModal } from "@/components/molecules/upgrade-reminder-modal";
 
 const safeDate = (dateStr: string) => {
     try {
@@ -49,6 +50,7 @@ export default function DashboardPage() {
     const { chapterId } = useAssignedChapterId();
     const [partnerships, setPartnerships] = useState<any[]>([]);
     const [loadingPartnerships, setLoadingPartnerships] = useState(true);
+    const [upgradePromptOpen, setUpgradePromptOpen] = useState(false);
 
     useEffect(() => {
         const fetchPartnerships = async () => {
@@ -305,15 +307,13 @@ export default function DashboardPage() {
                                         <div className="shrink-0">
                                             {p.isLocked ? (
                                                 <div className="flex flex-col items-end gap-1.5">
-                                                    <Link
-                                                        href={`/dashboard/partnerships/${p.id}`}
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setUpgradePromptOpen(true)}
                                                         className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide border border-border bg-surface text-foreground hover:bg-foreground hover:text-background transition-all"
                                                     >
-                                                        View Details
-                                                    </Link>
-                                                    <Link href="/dashboard/upgrade" className="text-[9px] font-bold text-tatt-gray hover:text-tatt-lime transition-colors underline uppercase tracking-wider">
-                                                        Upgrade to unlock
-                                                    </Link>
+                                                        Upgrade to View Details
+                                                    </button>
                                                 </div>
                                             ) : (
                                                 <Link
@@ -400,6 +400,10 @@ export default function DashboardPage() {
                     </div>
                 </div>
             </div>
+            <UpgradeReminderModal
+                isOpen={upgradePromptOpen}
+                onClose={() => setUpgradePromptOpen(false)}
+            />
         </div>
     );
 }
