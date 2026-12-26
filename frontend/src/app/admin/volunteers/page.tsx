@@ -37,6 +37,7 @@ interface Volunteer {
     lastName: string;
     email: string;
     createdAt: string;
+    chapterId?: string;
     profilePicture?: string;
     chapter?: {
         name: string;
@@ -46,9 +47,86 @@ interface Volunteer {
 
 interface Stats {
     totalVolunteers: number;
+    activeVolunteers?: number;
+    inactiveVolunteers?: number;
     pendingApplications: number;
     onboardingVolunteers: number;
     trainingCompletionRate: number;
+}
+
+interface VolunteerActivity {
+    id: string;
+    title: string;
+    description: string;
+    chapterId: string;
+    dueDate: string;
+    estimatedHours: number;
+    impactPoints: number;
+    status: string;
+    assignedToId: string | null;
+    volunteer?: Pick<Volunteer, "id" | "firstName" | "lastName" | "email">;
+    chapter?: { id: string; name: string };
+}
+
+interface ActivityTemplate {
+    id: string;
+    title: string;
+    description: string;
+    chapterId: string;
+    estimatedHours: number;
+    impactPoints: number;
+}
+
+interface TrainingModule {
+    id: string;
+    title: string;
+}
+
+interface AdminVolunteerRole {
+    id: string;
+    name: string;
+    chapterId?: string;
+    chapter?: { name: string };
+    workMode?: "REMOTE" | "IN_PERSON";
+    weeklyHours: number;
+    durationMonths: number;
+    description: string;
+    responsibilities: string[];
+    requiredSkills: string[];
+    isActive: boolean;
+    isDraft: boolean;
+    isAssigned?: boolean;
+    applicationsCount?: number;
+}
+
+interface VolunteerApplication {
+    id: string;
+    status: string;
+    createdAt: string;
+    interestsAndSkills?: string[] | string;
+    serviceAreaInterest?: string;
+    user: { firstName: string; lastName: string; email: string; phone?: string };
+    role?: { name: string } | null;
+}
+
+interface ChapterOption {
+    id: string;
+    name: string;
+    location?: string;
+}
+
+const VOLUNTEER_TABS = ["registry", "activities", "roles", "applications"] as const;
+type VolunteerTab = typeof VOLUNTEER_TABS[number];
+
+function getApiErrorMessage(error: unknown): string | undefined {
+    if (!error || typeof error !== "object" || !("response" in error)) return undefined;
+    const response = error.response;
+    if (!response || typeof response !== "object" || !("data" in response)) return undefined;
+    const data = response.data;
+    if (!data || typeof data !== "object" || !("message" in data)) return undefined;
+    const message = data.message;
+    if (typeof message === "string") return message;
+    return Array.isArray(message) && typeof message[0] === "string" ? message[0] : undefined;
 }
 
 function VolunteerCenterContent() {
@@ -59,10 +137,8 @@ function VolunteerCenterContent() {
     const { chapterId: assignedChapterId, isLoading: isResolvingChapter } = useAssignedChapterId();
 
     const tabParam = searchParams.get('tab');
-    const initialTab: 'registry' | 'activities' | 'roles' | 'applications' =
-        tabParam && ['registry', 'activities', 'roles', 'applications'].includes(tabParam)
-            ? (tabParam as any)
-            : 'registry';
+    const initialTab: VolunteerTab =
+        VOLUNTEER_TABS.includes(tabParam as VolunteerTab) ? tabParam as VolunteerTab : "registry";
 
     const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
     const [stats, setStats] = useState<Stats | null>(null);
@@ -71,23 +147,44 @@ function VolunteerCenterContent() {
     const [totalPages, setTotalPages] = useState(1);
     const [search, setSearch] = useState("");
     const [totalItems, setTotalItems] = useState(0);
-    const [activeTab, setActiveTab] = useState<'registry' | 'activities' | 'roles' | 'applications'>(initialTab);
+    const [activeTab, setActiveTab] = useState<VolunteerTab>(initialTab);
 
     useEffect(() => {
         const tab = searchParams.get('tab');
         if (tab && ['registry', 'activities', 'roles', 'applications'].includes(tab)) {
-            setActiveTab(tab as any);
+            setActiveTab(tab as VolunteerTab);
         }
     }, [searchParams]);
-    const [applications, setApplications] = useState<any[]>([]);
+    const [applications, setApplications] = useState<VolunteerApplication[]>([]);
     const [appsLoading, setAppsLoading] = useState(false);
-    const [chapters, setChapters] = useState<any[]>([]);
+    const [applicationStatus, setApplicationStatus] = useState("PENDING");
+    const [selectedApplication, setSelectedApplication] = useState<VolunteerApplication | null>(null);
+    const [chapters, setChapters] = useState<ChapterOption[]>([]);
     const [selectedChapter, setSelectedChapter] = useState<string>("all");
-    const [activities, setActivities] = useState<any[]>([]);
+    const [activities, setActivities] = useState<VolunteerActivity[]>([]);
     const [activitiesLoading, setActivitiesLoading] = useState(false);
-    const [roles, setRoles] = useState<any[]>([]);
+    const [activityTemplates, setActivityTemplates] = useState<ActivityTemplate[]>([]);
+    const [trainingModules, setTrainingModules] = useState<TrainingModule[]>([]);
+    const [activityAssignees, setActivityAssignees] = useState<Volunteer[]>([]);
+    const [roles, setRoles] = useState<AdminVolunteerRole[]>([]);
     const [rolesLoading, setRolesLoading] = useState(false);
+    const [previewRole, setPreviewRole] = useState<AdminVolunteerRole | null>(null);
     const [isChapterOpen, setIsChapterOpen] = useState(false);
+    const [selectedActivity, setSelectedActivity] = useState<VolunteerActivity | null>(null);
+    const [selectedTemplateId, setSelectedTemplateId] = useState("");
+    const [activityForm, setActivityForm] = useState({
+        title: "",
+        description: "",
+        dueDate: "",
+        estimatedHours: 1,
+        impactPoints: 20,
+    });
+    const [assignmentLoading, setAssignmentLoading] = useState(false);
+    const [activityUpdateLoading, setActivityUpdateLoading] = useState(false);
+    const [trainingUpdateLoading, setTrainingUpdateLoading] = useState(false);
+    const [selectedTrainingId, setSelectedTrainingId] = useState("");
+    const [activityModalOpen, setActivityModalOpen] = useState(false);
+    const [activityAssigneeId, setActivityAssigneeId] = useState("");
     
     // Global Modal States
     const [assignActivityVol, setAssignActivityVol] = useState<Volunteer | null>(null);
@@ -157,17 +254,166 @@ function VolunteerCenterContent() {
         if (!user || (isRegionalAdmin && (isResolvingChapter || !effectiveChapterId))) return;
         setActivitiesLoading(true);
         try {
-            if (effectiveChapterId) {
-                const { data } = await api.get(`/chapters/${effectiveChapterId}/activities`);
-                setActivities(data.data || []);
-            } else if (!isRegionalAdmin) {
-                const { data } = await api.get(`/chapters/all-activities`);
-                setActivities(data.data || []);
-            }
+            const { data } = await api.get("/volunteers/admin/activities", {
+                params: { chapterId: effectiveChapterId },
+            });
+            setActivities(data);
         } catch (error) {
-            console.error("Failed to fetch activities", error);
+            toast.error("Failed to fetch volunteer activities");
+            console.error(error);
         } finally {
             setActivitiesLoading(false);
+        }
+    };
+
+    const fetchActivityTemplates = async (chapterId?: string) => {
+        try {
+            const { data } = await api.get("/volunteers/admin/activity-templates", {
+                params: { chapterId },
+            });
+            setActivityTemplates(data);
+        } catch (error) {
+            toast.error("Failed to load activity options");
+            console.error(error);
+        }
+    };
+
+    const fetchTrainingModules = async () => {
+        try {
+            const { data } = await api.get("/volunteers/admin/training-stats", {
+                params: { chapterId: effectiveChapterId },
+            });
+            setTrainingModules(data.resources.map((resource: { id: string; title: string }) => ({
+                id: resource.id,
+                title: resource.title,
+            })));
+        } catch (error) {
+            toast.error("Failed to load training modules");
+            console.error(error);
+        }
+    };
+
+    const fetchActivityAssignees = async (chapterId?: string) => {
+        try {
+            const { data } = await api.get("/volunteers/admin/list", {
+                params: { page: 1, limit: 100, chapterId },
+            });
+            setActivityAssignees(data.data);
+        } catch (error) {
+            toast.error("Failed to load volunteers for activity assignment");
+            console.error(error);
+        }
+    };
+
+    const openActivityModal = (volunteer?: Volunteer) => {
+        setAssignActivityVol(volunteer || null);
+        setActivityAssigneeId(volunteer?.id || "");
+        setSelectedTemplateId("");
+        setActivityForm({
+            title: "",
+            description: "",
+            dueDate: "",
+            estimatedHours: 1,
+            impactPoints: 20,
+        });
+        setActivityModalOpen(true);
+        void fetchActivityTemplates(volunteer?.chapterId || effectiveChapterId);
+        void fetchActivityAssignees(volunteer?.chapterId || effectiveChapterId);
+    };
+
+    const handleTemplateSelect = (templateId: string) => {
+        setSelectedTemplateId(templateId);
+        const template = activityTemplates.find((item) => item.id === templateId);
+        if (template) {
+            setActivityForm((current) => ({
+                ...current,
+                title: template.title,
+                description: template.description,
+                estimatedHours: template.estimatedHours,
+                impactPoints: template.impactPoints,
+            }));
+        }
+    };
+
+    const handleAssignActivity = async () => {
+        const volunteer = activityAssignees.find((item) => item.id === activityAssigneeId) || assignActivityVol;
+        const chapterId = volunteer?.chapterId || effectiveChapterId;
+        if (!volunteer?.id || !chapterId) {
+            toast.error("Select a volunteer and chapter before assigning this activity");
+            return;
+        }
+        if (!activityForm.title.trim() || !activityForm.description.trim() || !activityForm.dueDate) {
+            toast.error("Activity title, description, and deadline are required");
+            return;
+        }
+        if (activityForm.estimatedHours < 0 || activityForm.impactPoints < 0) {
+            toast.error("Hours and impact points cannot be negative");
+            return;
+        }
+
+        setAssignmentLoading(true);
+        try {
+            await api.post("/volunteers/activities", {
+                ...activityForm,
+                chapterId,
+                assignedToId: volunteer.id,
+                estimatedHours: Number(activityForm.estimatedHours),
+                impactPoints: Number(activityForm.impactPoints),
+            });
+            toast.success("Activity assigned and volunteer notified");
+            setActivityModalOpen(false);
+            setAssignActivityVol(null);
+            fetchAllActivities();
+        } catch (error: unknown) {
+            toast.error(getApiErrorMessage(error) || "Could not assign activity");
+        } finally {
+            setAssignmentLoading(false);
+        }
+    };
+
+    const updateActivity = async (activityId: string, changes: Partial<VolunteerActivity>) => {
+        setActivityUpdateLoading(true);
+        try {
+            await api.patch(`/volunteers/admin/activities/${activityId}`, changes);
+            toast.success("Activity updated");
+            setSelectedActivity(null);
+            fetchAllActivities();
+        } catch (error: unknown) {
+            toast.error(getApiErrorMessage(error) || "Could not update activity");
+        } finally {
+            setActivityUpdateLoading(false);
+        }
+    };
+
+    const deleteActivity = async (activityId: string) => {
+        if (!window.confirm("Delete this activity?")) return;
+        try {
+            await api.delete(`/volunteers/admin/activities/${activityId}`);
+            toast.success("Activity deleted");
+            setSelectedActivity(null);
+            fetchAllActivities();
+        } catch (error: unknown) {
+            toast.error(getApiErrorMessage(error) || "Could not delete activity");
+        }
+    };
+
+    const handleAssignTraining = async () => {
+        if (!assignTrainingVol || !selectedTrainingId) {
+            toast.error("Select a training module to assign");
+            return;
+        }
+        setTrainingUpdateLoading(true);
+        try {
+            await api.post(`/volunteers/admin/profile/${assignTrainingVol.id}/training`, {
+                resourceId: selectedTrainingId,
+            });
+            toast.success("Training module assigned");
+            setAssignTrainingVol(null);
+            setSelectedTrainingId("");
+        } catch (error: unknown) {
+            toast.error(getApiErrorMessage(error) || "Could not assign training module");
+        } finally {
+            setTrainingUpdateLoading(false);
         }
     };
 
@@ -186,6 +432,32 @@ function VolunteerCenterContent() {
         }
     };
 
+    const handleRoleStatus = async (role: AdminVolunteerRole) => {
+        const isDraft = Boolean(role.isDraft);
+        const isActive = isDraft ? true : !role.isActive;
+        try {
+            await api.patch(`/volunteers/admin/roles/${role.id}/status`, {
+                isDraft: false,
+                isActive,
+            });
+            toast.success(isDraft ? "Role published" : `Role ${isActive ? "activated" : "deactivated"}`);
+            fetchRoles();
+        } catch (error: unknown) {
+            toast.error(getApiErrorMessage(error) || "Could not update role status");
+        }
+    };
+
+    const handleDeleteRole = async (roleId: string) => {
+        if (!window.confirm("Delete this volunteer role? This cannot be undone.")) return;
+        try {
+            await api.delete(`/volunteers/admin/roles/${roleId}`);
+            toast.success("Role deleted");
+            fetchRoles();
+        } catch (error: unknown) {
+            toast.error(getApiErrorMessage(error) || "Could not delete role");
+        }
+    };
+
     const fetchApplications = async () => {
         if (!user || (isRegionalAdmin && (isResolvingChapter || !effectiveChapterId))) return;
         setAppsLoading(true);
@@ -195,7 +467,7 @@ function VolunteerCenterContent() {
                     page,
                     limit: 10,
                     search: search || undefined,
-                    status: 'PENDING',
+                    status: applicationStatus === "ALL" ? undefined : applicationStatus,
                     chapterId: effectiveChapterId
                 }
             });
@@ -218,8 +490,8 @@ function VolunteerCenterContent() {
             toast.success(`Candidate ${action}d!`, { id: loadingToast });
             fetchApplications();
             fetchStats();
-        } catch (error: any) {
-            toast.error(error.response?.data?.message || `Operation failed`, { id: loadingToast });
+        } catch (error: unknown) {
+            toast.error(getApiErrorMessage(error) || "Operation failed", { id: loadingToast });
         }
     };
 
@@ -240,7 +512,7 @@ function VolunteerCenterContent() {
         } else if (activeTab === 'applications') {
             fetchApplications();
         }
-    }, [page, search, activeTab, selectedChapter, effectiveChapterId, user?.id, isRegionalAdmin, isResolvingChapter]);
+    }, [page, search, activeTab, selectedChapter, effectiveChapterId, applicationStatus, user?.id, isRegionalAdmin, isResolvingChapter]);
 
     const handleExport = () => {
         toast.success("Preparing CSV export for transmission...");
@@ -257,6 +529,8 @@ function VolunteerCenterContent() {
     };
 
     const currentChapter = chapters.find(c => c.id === effectiveChapterId);
+    const currentActivityAssignee = activityAssignees.find((volunteer) => volunteer.id === activityAssigneeId)
+        || assignActivityVol;
 
     return (
         <main className="min-h-screen p-4 sm:p-6 md:p-10 lg:p-14 space-y-8 sm:space-y-12 max-w-[1600px] mx-auto animate-in fade-in duration-700 pb-16">
@@ -310,16 +584,14 @@ function VolunteerCenterContent() {
                         <div className="size-14 rounded-2xl bg-tatt-lime/10 flex items-center justify-center text-tatt-lime">
                             <Users size={28} />
                         </div>
-                        <span className="text-green-500 text-xs font-black flex items-center gap-1 bg-green-500/10 px-2 py-1 rounded-full">
-                            +12% <TrendingUp size={12} />
-                        </span>
                     </div>
                     <div>
-                        <p className="text-tatt-gray text-[10px] font-black uppercase tracking-widest">Total Active Volunteers</p>
+                        <p className="text-tatt-gray text-[10px] font-black uppercase tracking-widest">Total Volunteers</p>
                         <h4 className="text-4xl font-black italic tracking-tighter text-foreground">{stats?.totalVolunteers.toLocaleString() || "0"}</h4>
                     </div>
-                    <div className="w-full h-1 bg-background rounded-full overflow-hidden">
-                        <div className="h-full bg-tatt-lime transition-all duration-1000" style={{ width: "80%" }}></div>
+                    <div className="flex gap-4 text-[10px] font-black uppercase tracking-widest">
+                        <span className="text-tatt-lime">Active {stats?.activeVolunteers ?? 0}</span>
+                        <span className="text-tatt-gray">Inactive {stats?.inactiveVolunteers ?? 0}</span>
                     </div>
                 </Link>
 
@@ -482,6 +754,17 @@ function VolunteerCenterContent() {
                                                     <div className="flex flex-col">
                                                         <span className="text-foreground font-black text-sm uppercase italic tracking-tight">{v.firstName} {v.lastName}</span>
                                                         <span className="text-tatt-gray text-[10px] font-bold lowercase">{v.email}</span>
+                                                        {v.volunteerStat?.status && (
+                                                            <span className={`mt-1 w-fit rounded-full border px-2 py-0.5 text-[9px] font-black uppercase tracking-widest ${
+                                                                v.volunteerStat.status === "INACTIVE" || v.volunteerStat.status === "SUSPENDED"
+                                                                    ? "border-red-500/20 bg-red-500/10 text-red-500"
+                                                                    : v.volunteerStat.status === "TRAINING"
+                                                                        ? "border-blue-500/20 bg-blue-500/10 text-blue-600"
+                                                                        : "border-tatt-lime/20 bg-tatt-lime/10 text-tatt-lime"
+                                                            }`}>
+                                                                {v.volunteerStat.status === "SUSPENDED" ? "INACTIVE" : v.volunteerStat.status}
+                                                            </span>
+                                                        )}
                                                     </div>
                                                 </div>
                                             </td>
@@ -509,12 +792,16 @@ function VolunteerCenterContent() {
                                                          {
                                                              key: "assign-activity",
                                                              label: "Assign Activity",
-                                                             onPress: () => setAssignActivityVol(v)
+                                                             onPress: () => openActivityModal(v)
                                                          },
                                                          {
                                                              key: "assign-training",
                                                              label: "Assign Training",
-                                                             onPress: () => setAssignTrainingVol(v)
+                                                             onPress: () => {
+                                                                 setAssignTrainingVol(v);
+                                                                 setSelectedTrainingId("");
+                                                                 void fetchTrainingModules();
+                                                             }
                                                          },
                                                          "divider",
                                                          {
@@ -543,7 +830,7 @@ function VolunteerCenterContent() {
                     </div>
                 </div>
             ) : activeTab === 'activities' ? (
-                /* Chapter Activities Section */
+                /* Assigned Volunteer Activities */
                 <div className="space-y-6 animate-in slide-in-from-bottom-5 duration-500">
                     <div className="flex flex-wrap gap-4 items-center justify-between">
                         <div className="flex items-center gap-3 bg-surface border border-border px-4 py-2 rounded-2xl shadow-sm relative">
@@ -577,32 +864,71 @@ function VolunteerCenterContent() {
                                 />
                             )}
                         </div>
+                        <button
+                            onClick={() => openActivityModal()}
+                            className="inline-flex items-center gap-2 rounded-xl bg-tatt-lime px-5 py-3 text-xs font-black uppercase tracking-widest text-tatt-black hover:bg-tatt-lime-vibrant"
+                        >
+                            <PlusCircle size={16} /> Create Activity
+                        </button>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <div className="overflow-x-auto rounded-3xl border border-border bg-surface">
                         {activitiesLoading ? (
-                            <div className="col-span-full py-20 flex justify-center"><Loader2 className="animate-spin text-tatt-lime" size={48} /></div>
+                            <div className="py-20 flex justify-center"><Loader2 className="animate-spin text-tatt-lime" size={40} /></div>
                         ) : activities.length === 0 ? (
-                            <div className="col-span-full py-20 text-center text-tatt-gray font-bold italic border-2 border-dashed border-border rounded-[3rem]">No active signals from this hub.</div>
+                            <div className="py-20 text-center text-tatt-gray font-bold italic">No volunteer activities found.</div>
                         ) : (
-                            activities.map((activity) => (
-                                <div key={activity.id} className="group bg-surface border border-border rounded-[2rem] p-6 shadow-sm hover:shadow-xl hover:border-tatt-lime/30 transition-all duration-500 flex flex-col justify-between">
-                                    <div>
-                                        <div className="flex justify-between items-start mb-6">
-                                            <span className="px-3 py-1 rounded-full bg-tatt-lime/10 text-tatt-lime text-[9px] font-black tracking-widest uppercase border border-tatt-lime/20">{activity.type}</span>
-                                            <span className="text-[10px] font-bold text-tatt-gray flex items-center gap-1.5"><Clock size={12} /> {new Date(activity.createdAt).toLocaleDateString()}</span>
-                                        </div>
-                                        <h4 className="text-lg font-black italic tracking-tighter text-foreground mb-3">{activity.title}</h4>
-                                        <p className="text-sm text-tatt-gray font-medium line-clamp-3 mb-6">{activity.content}</p>
-                                    </div>
-                                    <div className="pt-4 border-t border-border/50">
-                                        <div className="flex justify-between text-[10px] font-black text-tatt-gray uppercase tracking-widest">
-                                            <span>Target Hub</span>
-                                            <span className="text-tatt-lime">{activity.chapter?.name || "Global"}</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            ))
+                            <table className="w-full min-w-[760px] text-left">
+                                <thead>
+                                    <tr className="border-b border-border bg-background/40">
+                                        <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-tatt-gray">Activity</th>
+                                        <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-tatt-gray">Volunteer</th>
+                                        <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-tatt-gray">Chapter</th>
+                                        <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-tatt-gray">Deadline</th>
+                                        <th className="px-6 py-4 text-[10px] font-black uppercase tracking-widest text-tatt-gray">Status</th>
+                                        <th className="px-6 py-4 text-right text-[10px] font-black uppercase tracking-widest text-tatt-gray">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {activities.map((activity) => (
+                                        <tr key={activity.id} className="border-b border-border/50 last:border-0">
+                                            <td className="px-6 py-4">
+                                                <button onClick={() => {
+                                                    setSelectedActivity(activity);
+                                                    void fetchActivityAssignees(activity.chapterId);
+                                                }} className="text-left font-bold text-foreground hover:text-tatt-lime">
+                                                    {activity.title}
+                                                </button>
+                                                <p className="mt-1 max-w-md truncate text-xs text-tatt-gray">{activity.description}</p>
+                                            </td>
+                                            <td className="px-6 py-4 text-sm text-foreground">
+                                                {activity.volunteer ? `${activity.volunteer.firstName} ${activity.volunteer.lastName}` : "Unassigned"}
+                                            </td>
+                                            <td className="px-6 py-4 text-sm text-tatt-gray">{activity.chapter?.name || chapters.find((chapter) => chapter.id === activity.chapterId)?.name || "—"}</td>
+                                            <td className="px-6 py-4 text-sm text-tatt-gray">{new Date(activity.dueDate).toLocaleDateString()}</td>
+                                            <td className="px-6 py-4">
+                                                <span className={`rounded-full px-3 py-1 text-[9px] font-black uppercase tracking-widest ${activity.status === "COMPLETED" ? "bg-green-500/10 text-green-600" : activity.status === "CANCELLED" ? "bg-red-500/10 text-red-500" : "bg-blue-500/10 text-blue-600"}`}>
+                                                    {activity.status}
+                                                </span>
+                                            </td>
+                                            <td className="px-6 py-4 text-right">
+                                                <div className="inline-flex gap-2">
+                                                    <button
+                                                        onClick={() => updateActivity(activity.id, { status: activity.status === "COMPLETED" ? "ASSIGNED" : "COMPLETED" })}
+                                                        disabled={activityUpdateLoading || !activity.assignedToId || activity.status === "CANCELLED"}
+                                                        className="rounded-lg border border-border px-3 py-2 text-[10px] font-black uppercase tracking-widest text-foreground hover:border-tatt-lime disabled:opacity-40"
+                                                    >
+                                                        {activity.status === "COMPLETED" ? "Reopen" : "Complete"}
+                                                    </button>
+                                                    <button onClick={() => setSelectedActivity(activity)} className="rounded-lg border border-border px-3 py-2 text-[10px] font-black uppercase tracking-widest text-tatt-gray hover:text-tatt-lime">
+                                                        Details
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
                         )}
                     </div>
                 </div>
@@ -677,7 +1003,7 @@ function VolunteerCenterContent() {
                                             </td>
                                             <td className="px-8 py-5">
                                                 <span className={`px-2 py-1 rounded border text-[9px] font-black tracking-widest uppercase ${r.isActive ? 'text-tatt-lime border-tatt-lime/20 bg-tatt-lime/5' : 'text-tatt-yellow border-tatt-yellow/20 bg-tatt-yellow/5'}`}>
-                                                    {r.isActive ? 'Active' : 'Draft'}
+                                                    {r.isDraft ? 'Draft' : r.isAssigned ? 'Assigned' : r.isActive ? 'Active' : 'Inactive'}
                                                 </span>
                                             </td>
                                             <td className="px-8 py-5">
@@ -688,11 +1014,29 @@ function VolunteerCenterContent() {
                                             </td>
                                             <td className="px-8 py-5 text-right flex items-center justify-end gap-3">
                                                 <button 
-                                                    onClick={() => router.push(`/dashboard/volunteers/${r.id}`)}
+                                                    onClick={() => setPreviewRole(r)}
                                                     className="p-2.5 rounded-xl border border-border text-tatt-gray hover:text-tatt-lime hover:border-tatt-lime transition-all transform active:scale-95 shadow-sm bg-surface"
-                                                    title="View Public Page"
+                                                    title="Preview role"
                                                 >
                                                     <Eye size={18} />
+                                                </button>
+                                                <button
+                                                    onClick={() => router.push(`/admin/volunteers/create?edit=${r.id}`)}
+                                                    className="px-3 py-2 bg-background text-foreground text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-tatt-lime/10 transition-all"
+                                                >
+                                                    Edit
+                                                </button>
+                                                <button
+                                                    onClick={() => handleRoleStatus(r)}
+                                                    className="px-3 py-2 border border-border text-tatt-gray text-[10px] font-black uppercase tracking-widest rounded-lg hover:border-tatt-lime hover:text-tatt-lime transition-all"
+                                                >
+                                                    {r.isDraft ? "Publish" : r.isActive ? "Deactivate" : "Activate"}
+                                                </button>
+                                                <button
+                                                    onClick={() => handleDeleteRole(r.id)}
+                                                    className="px-3 py-2 border border-red-500/20 text-red-500 text-[10px] font-black uppercase tracking-widest rounded-lg hover:bg-red-500 hover:text-white transition-all"
+                                                >
+                                                    Delete
                                                 </button>
                                                 <button 
                                                     onClick={() => router.push(`/admin/volunteers/roles/${r.id}/applicants`)}
@@ -713,9 +1057,17 @@ function VolunteerCenterContent() {
                 <div className="bg-surface border border-border rounded-[2.5rem] shadow-xl shadow-black/5 animate-in fade-in duration-500">
                     <div className="p-8 border-b border-border flex flex-wrap gap-6 items-center justify-between bg-surface/50 backdrop-blur-sm rounded-t-[2.5rem]">
                         <div className="flex items-center gap-4">
-                            <h5 className="text-xl font-black uppercase italic tracking-tighter text-foreground">Recruitment Pipeline</h5>
-                            <div className="px-3 py-1 rounded-full bg-amber-500/10 text-amber-500 text-[10px] font-black border border-amber-500/20 tracking-widest uppercase">Awaiting Action</div>
+                            <h5 className="text-xl font-black uppercase italic tracking-tighter text-foreground">Volunteer Applications</h5>
                         </div>
+                        <label className="flex items-center gap-3 text-xs font-bold text-tatt-gray">
+                            Status
+                            <select value={applicationStatus} onChange={(event) => setApplicationStatus(event.target.value)} className="rounded-lg border border-border bg-background px-3 py-2 text-foreground">
+                                <option value="PENDING">Pending</option>
+                                <option value="REJECTED">Rejected</option>
+                                <option value="APPROVED">Approved</option>
+                                <option value="ALL">All applications</option>
+                            </select>
+                        </label>
                     </div>
 
                     <div className="overflow-x-auto rounded-b-[2.5rem]">
@@ -732,10 +1084,10 @@ function VolunteerCenterContent() {
                                 {appsLoading ? (
                                     <tr><td colSpan={4} className="px-8 py-20 text-center"><Loader2 className="animate-spin mx-auto text-tatt-lime" size={32} /></td></tr>
                                 ) : applications.length === 0 ? (
-                                    <tr><td colSpan={4} className="px-8 py-20 text-center text-tatt-gray font-bold italic uppercase tracking-widest">No pending applications at this time.</td></tr>
+                                    <tr><td colSpan={4} className="px-8 py-20 text-center text-tatt-gray font-bold italic uppercase tracking-widest">No {applicationStatus === "ALL" ? "" : applicationStatus.toLowerCase()} applications found.</td></tr>
                                 ) : (
                                     applications.map((app) => (
-                                        <tr key={app.id} className="border-b border-border/50 hover:bg-background/20 transition-all group">
+                                        <tr key={app.id} onClick={() => setSelectedApplication(app)} className="cursor-pointer border-b border-border/50 hover:bg-background/20 transition-all group">
                                             <td className="px-8 py-5">
                                                 <div className="flex flex-col">
                                                     <span className="text-foreground font-black text-sm uppercase italic tracking-tight">{app.user.firstName} {app.user.lastName}</span>
@@ -749,18 +1101,22 @@ function VolunteerCenterContent() {
                                                 <span className="text-tatt-gray text-xs font-bold">{new Date(app.createdAt).toLocaleDateString()}</span>
                                             </td>
                                             <td className="px-8 py-5 text-right flex items-center justify-end gap-3">
-                                                <button 
-                                                    onClick={() => handleAppAction(app.id, 'reject')}
-                                                    className="px-3 py-1.5 rounded-lg border border-red-500/20 text-red-500 text-[10px] font-black uppercase tracking-widest hover:bg-red-500 hover:text-white transition-all shadow-sm"
-                                                >
-                                                    Reject
-                                                </button>
-                                                <button 
-                                                    onClick={() => handleAppAction(app.id, 'approve')}
-                                                    className="px-3 py-1.5 rounded-lg bg-tatt-lime text-tatt-black text-[10px] font-black uppercase tracking-widest hover:brightness-105 transition-all shadow-sm"
-                                                >
-                                                    Approve
-                                                </button>
+                                                {app.status === "PENDING" && (
+                                                    <>
+                                                        <button
+                                                            onClick={(event) => { event.stopPropagation(); handleAppAction(app.id, 'reject'); }}
+                                                            className="px-3 py-1.5 rounded-lg border border-red-500/20 text-red-500 text-[10px] font-black uppercase tracking-widest hover:bg-red-500 hover:text-white transition-all shadow-sm"
+                                                        >
+                                                            Reject
+                                                        </button>
+                                                        <button
+                                                            onClick={(event) => { event.stopPropagation(); handleAppAction(app.id, 'approve'); }}
+                                                            className="px-3 py-1.5 rounded-lg bg-tatt-lime text-tatt-black text-[10px] font-black uppercase tracking-widest hover:brightness-105 transition-all shadow-sm"
+                                                        >
+                                                            Approve
+                                                        </button>
+                                                    </>
+                                                )}
                                             </td>
                                         </tr>
                                     ))
@@ -772,73 +1128,230 @@ function VolunteerCenterContent() {
             )}
 
             {/* Global Modals */}
-            {/* Global Modals */}
-            {assignActivityVol && (
-                <dialog open className="modal modal-open">
-                    <div className="modal-box bg-surface border border-border/50 text-left relative z-50">
-                        <h3 className="font-black italic text-lg uppercase mb-4 text-foreground">Assign Activity</h3>
-                        <p className="text-xs text-tatt-gray font-bold mb-6">
-                            Select available activities to assign to {assignActivityVol.firstName} {assignActivityVol.lastName}.
-                        </p>
-                        <div className="space-y-3 mb-8">
-                            {['Community Outreach coordination', 'Event Setup Assistance', 'Local Mentorship Meeting'].map((act, i) => (
-                                <label key={i} className="flex items-center gap-3 p-3 rounded-xl border border-border bg-background cursor-pointer hover:border-tatt-lime/50 transition-colors">
-                                    <input type="checkbox" className="checkbox checkbox-sm checkbox-success rounded" />
-                                    <span className="text-xs font-black text-foreground">{act}</span>
+            {activityModalOpen && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" role="presentation" onClick={() => setActivityModalOpen(false)}>
+                    <section role="dialog" aria-modal="true" aria-labelledby="create-volunteer-activity-title" className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-border bg-surface p-6 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+                        <h3 id="create-volunteer-activity-title" className="text-xl font-black uppercase italic text-foreground">Create and Assign Activity</h3>
+                        <p className="mt-2 text-sm text-tatt-gray">New assignments notify the volunteer by email and in-app notification.</p>
+                        <div className="mt-6 space-y-4">
+                            {!assignActivityVol && (
+                                <label className="block space-y-2">
+                                    <span className="text-xs font-black uppercase tracking-widest text-tatt-gray">Volunteer</span>
+                                    <select value={activityAssigneeId} onChange={(event) => setActivityAssigneeId(event.target.value)} className="w-full rounded-xl border border-border bg-background p-3 text-sm text-foreground">
+                                        <option value="">Select a volunteer</option>
+                                        {activityAssignees.map((volunteer) => <option key={volunteer.id} value={volunteer.id}>{volunteer.firstName} {volunteer.lastName}{volunteer.chapter?.name ? ` — ${volunteer.chapter.name}` : ""}</option>)}
+                                    </select>
                                 </label>
-                            ))}
+                            )}
+                            {assignActivityVol && (
+                                <div className="rounded-xl border border-border bg-background p-3 text-sm font-bold text-foreground">
+                                    Assigned to {assignActivityVol.firstName} {assignActivityVol.lastName}
+                                </div>
+                            )}
+                            <label className="block space-y-2">
+                                <span className="text-xs font-black uppercase tracking-widest text-tatt-gray">Start from activity option (optional)</span>
+                                <select value={selectedTemplateId} onChange={(event) => handleTemplateSelect(event.target.value)} className="w-full rounded-xl border border-border bg-background p-3 text-sm text-foreground">
+                                    <option value="">Create a custom activity</option>
+                                    {activityTemplates.filter((template) => !currentActivityAssignee?.chapterId || template.chapterId === currentActivityAssignee.chapterId).map((template) => (
+                                        <option key={template.id} value={template.id}>{template.title}</option>
+                                    ))}
+                                </select>
+                            </label>
+                            <label className="block space-y-2">
+                                <span className="text-xs font-black uppercase tracking-widest text-tatt-gray">Activity title</span>
+                                <input value={activityForm.title} onChange={(event) => setActivityForm({ ...activityForm, title: event.target.value })} className="w-full rounded-xl border border-border bg-background p-3 text-sm text-foreground" />
+                            </label>
+                            <label className="block space-y-2">
+                                <span className="text-xs font-black uppercase tracking-widest text-tatt-gray">Description</span>
+                                <textarea value={activityForm.description} onChange={(event) => setActivityForm({ ...activityForm, description: event.target.value })} rows={4} className="w-full rounded-xl border border-border bg-background p-3 text-sm text-foreground" />
+                            </label>
+                            <div className="grid gap-4 sm:grid-cols-3">
+                                <label className="block space-y-2">
+                                    <span className="text-xs font-black uppercase tracking-widest text-tatt-gray">Deadline</span>
+                                    <input type="date" value={activityForm.dueDate} onChange={(event) => setActivityForm({ ...activityForm, dueDate: event.target.value })} className="w-full rounded-xl border border-border bg-background p-3 text-sm text-foreground" />
+                                </label>
+                                <label className="block space-y-2">
+                                    <span className="text-xs font-black uppercase tracking-widest text-tatt-gray">Estimated hours</span>
+                                    <input type="number" min={0} value={activityForm.estimatedHours} onChange={(event) => setActivityForm({ ...activityForm, estimatedHours: Number(event.target.value) })} className="w-full rounded-xl border border-border bg-background p-3 text-sm text-foreground" />
+                                </label>
+                                <label className="block space-y-2">
+                                    <span className="text-xs font-black uppercase tracking-widest text-tatt-gray">Impact points</span>
+                                    <input type="number" min={0} value={activityForm.impactPoints} onChange={(event) => setActivityForm({ ...activityForm, impactPoints: Number(event.target.value) })} className="w-full rounded-xl border border-border bg-background p-3 text-sm text-foreground" />
+                                </label>
+                            </div>
                         </div>
-                        <div className="modal-action">
-                            <button onClick={() => setAssignActivityVol(null)} className="px-4 py-2 font-black uppercase text-xs tracking-widest text-tatt-gray hover:text-foreground">Cancel</button>
-                            <button 
-                                onClick={() => {
-                                    toast.success("Activity successfully assigned!");
-                                    setAssignActivityVol(null);
-                                }}
-                                className="px-5 py-2 font-black uppercase text-xs tracking-widest bg-tatt-lime text-tatt-black rounded-lg hover:brightness-110"
-                            >
-                                Assign Selection
+                        <div className="mt-6 flex justify-end gap-3">
+                            <button onClick={() => { setActivityModalOpen(false); setAssignActivityVol(null); }} className="rounded-lg px-4 py-2 text-xs font-black uppercase tracking-widest text-tatt-gray">Cancel</button>
+                            <button disabled={assignmentLoading} onClick={handleAssignActivity} className="rounded-lg bg-tatt-lime px-5 py-2 text-xs font-black uppercase tracking-widest text-tatt-black disabled:opacity-50">
+                                {assignmentLoading ? "Assigning..." : "Create and assign"}
                             </button>
                         </div>
-                    </div>
-                    <div className="modal-backdrop fixed inset-0 bg-background/80 backdrop-blur-sm z-40" onClick={() => setAssignActivityVol(null)}>
-                        <button className="hidden">close</button>
-                    </div>
-                </dialog>
+                    </section>
+                </div>
             )}
 
             {assignTrainingVol && (
-                <dialog open className="modal modal-open">
-                    <div className="modal-box bg-surface border border-border/50 text-left relative z-50">
-                        <h3 className="font-black italic text-lg uppercase mb-4 text-foreground">Assign Training</h3>
-                        <p className="text-xs text-tatt-gray font-bold mb-6">
-                            Select mandatory trainings to assign to {assignTrainingVol.firstName} {assignTrainingVol.lastName}.
-                        </p>
-                        <div className="space-y-3 mb-8">
-                            {['Leadership Readiness 101', 'Conflict Resolution Seminar', 'Community Building Basics'].map((train, i) => (
-                                <label key={i} className="flex items-center gap-3 p-3 rounded-xl border border-border bg-background cursor-pointer hover:border-blue-500/50 transition-colors">
-                                    <input type="checkbox" className="checkbox checkbox-sm checkbox-info rounded" />
-                                    <span className="text-xs font-black text-foreground">{train}</span>
-                                </label>
-                            ))}
-                        </div>
-                        <div className="modal-action">
-                            <button onClick={() => setAssignTrainingVol(null)} className="px-4 py-2 font-black uppercase text-xs tracking-widest text-tatt-gray hover:text-foreground">Cancel</button>
-                            <button 
-                                onClick={() => {
-                                    toast.success("Training assigned successfully!");
-                                    setAssignTrainingVol(null);
-                                }}
-                                className="px-5 py-2 font-black uppercase text-xs tracking-widest bg-blue-500 text-white rounded-lg hover:brightness-110"
-                            >
-                                Assign Selection
+                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" role="presentation" onClick={() => setAssignTrainingVol(null)}>
+                    <section role="dialog" aria-modal="true" aria-labelledby="assign-volunteer-training-title" className="w-full max-w-lg rounded-3xl border border-border bg-surface p-6 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+                        <h3 id="assign-volunteer-training-title" className="text-xl font-black uppercase italic text-foreground">Assign Training</h3>
+                        <p className="mt-2 text-sm text-tatt-gray">Choose a module for {assignTrainingVol.firstName} {assignTrainingVol.lastName}.</p>
+                        <select value={selectedTrainingId} onChange={(event) => setSelectedTrainingId(event.target.value)} className="mt-6 w-full rounded-xl border border-border bg-background p-3 text-sm text-foreground">
+                            <option value="">Select a training module</option>
+                            {trainingModules.map((module) => <option key={module.id} value={module.id}>{module.title}</option>)}
+                        </select>
+                        {trainingModules.length === 0 && <Link href="/admin/volunteers/training/create" className="mt-3 inline-block text-sm font-bold text-tatt-lime hover:underline">Create a training module</Link>}
+                        <div className="mt-6 flex justify-end gap-3">
+                            <button onClick={() => setAssignTrainingVol(null)} className="rounded-lg px-4 py-2 text-xs font-black uppercase tracking-widest text-tatt-gray">Cancel</button>
+                            <button disabled={trainingUpdateLoading || !selectedTrainingId} onClick={handleAssignTraining} className="rounded-lg bg-blue-600 px-5 py-2 text-xs font-black uppercase tracking-widest text-white disabled:opacity-50">
+                                {trainingUpdateLoading ? "Assigning..." : "Assign module"}
                             </button>
                         </div>
-                    </div>
-                    <div className="modal-backdrop fixed inset-0 bg-background/80 backdrop-blur-sm z-40" onClick={() => setAssignTrainingVol(null)}>
-                        <button className="hidden">close</button>
-                    </div>
-                </dialog>
+                    </section>
+                </div>
+            )}
+
+            {selectedActivity && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" role="presentation" onClick={() => setSelectedActivity(null)}>
+                    <section role="dialog" aria-modal="true" aria-labelledby="volunteer-activity-details-title" className="w-full max-w-2xl rounded-3xl border border-border bg-surface p-6 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+                        <div className="flex items-start justify-between gap-4">
+                            <div>
+                                <h3 id="volunteer-activity-details-title" className="text-xl font-black text-foreground">{selectedActivity.title}</h3>
+                                <p className="mt-1 text-xs font-bold uppercase tracking-widest text-tatt-gray">{selectedActivity.chapter?.name || "Chapter"} · {selectedActivity.status}</p>
+                            </div>
+                            <button onClick={() => setSelectedActivity(null)} className="text-sm font-bold text-tatt-gray hover:text-foreground">Close</button>
+                        </div>
+                        <p className="mt-5 whitespace-pre-wrap text-sm leading-6 text-foreground/80">{selectedActivity.description}</p>
+                        <div className="mt-5 grid gap-3 rounded-xl bg-background p-4 text-sm sm:grid-cols-3">
+                            <p><span className="block text-xs font-black uppercase tracking-widest text-tatt-gray">Deadline</span>{new Date(selectedActivity.dueDate).toLocaleDateString()}</p>
+                            <p><span className="block text-xs font-black uppercase tracking-widest text-tatt-gray">Estimated hours</span>{selectedActivity.estimatedHours}</p>
+                            <p><span className="block text-xs font-black uppercase tracking-widest text-tatt-gray">Impact points</span>{selectedActivity.impactPoints}</p>
+                        </div>
+                        <label className="mt-5 block space-y-2">
+                            <span className="text-xs font-black uppercase tracking-widest text-tatt-gray">Assigned volunteer</span>
+                            <select
+                                value={selectedActivity.assignedToId || ""}
+                                onChange={(event) => {
+                                    if (event.target.value) void updateActivity(selectedActivity.id, { assignedToId: event.target.value });
+                                }}
+                                disabled={activityUpdateLoading || selectedActivity.status === "COMPLETED"}
+                                className="w-full rounded-xl border border-border bg-background p-3 text-sm text-foreground disabled:opacity-50"
+                            >
+                                <option value="">Unassigned</option>
+                                {activityAssignees.map((volunteer) => <option key={volunteer.id} value={volunteer.id}>{volunteer.firstName} {volunteer.lastName}</option>)}
+                            </select>
+                        </label>
+                        <div className="mt-6 flex flex-wrap justify-between gap-3">
+                            <button onClick={() => void deleteActivity(selectedActivity.id)} className="rounded-lg border border-red-500/30 px-4 py-2 text-xs font-black uppercase tracking-widest text-red-500">Delete</button>
+                            <div className="flex flex-wrap gap-3">
+                                {selectedActivity.assignedToId && selectedActivity.status !== "COMPLETED" && (
+                                    <button
+                                        disabled={activityUpdateLoading}
+                                        onClick={() => void updateActivity(selectedActivity.id, { assignedToId: null })}
+                                        className="rounded-lg border border-border px-4 py-2 text-xs font-black uppercase tracking-widest text-tatt-gray disabled:opacity-50"
+                                    >
+                                        Unassign
+                                    </button>
+                                )}
+                                {selectedActivity.assignedToId && selectedActivity.status !== "CANCELLED" && (
+                                    <button
+                                        disabled={activityUpdateLoading}
+                                        onClick={() => void updateActivity(selectedActivity.id, { status: selectedActivity.status === "COMPLETED" ? "ASSIGNED" : "COMPLETED" })}
+                                        className="rounded-lg bg-tatt-lime px-4 py-2 text-xs font-black uppercase tracking-widest text-tatt-black disabled:opacity-50"
+                                    >
+                                        {selectedActivity.status === "COMPLETED" ? "Reopen" : "Mark complete"}
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            )}
+
+            {selectedApplication && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" role="presentation" onClick={() => setSelectedApplication(null)}>
+                    <section role="dialog" aria-modal="true" aria-labelledby="volunteer-application-title" className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-border bg-surface p-6 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+                        <div className="flex items-start justify-between gap-4">
+                            <div>
+                                <h3 id="volunteer-application-title" className="text-xl font-black uppercase italic text-foreground">Application details</h3>
+                                <p className="mt-1 text-sm text-tatt-gray">{selectedApplication.user?.firstName} {selectedApplication.user?.lastName} · {selectedApplication.user?.email}</p>
+                            </div>
+                            <button onClick={() => setSelectedApplication(null)} className="text-sm font-bold text-tatt-gray hover:text-foreground">Close</button>
+                        </div>
+                        <dl className="mt-6 grid gap-4 sm:grid-cols-2">
+                            <div className="rounded-xl bg-background p-4">
+                                <dt className="text-xs font-black uppercase tracking-widest text-tatt-gray">Role</dt>
+                                <dd className="mt-1 text-sm font-bold text-foreground">{selectedApplication.role?.name || "General volunteer"}</dd>
+                            </div>
+                            <div className="rounded-xl bg-background p-4">
+                                <dt className="text-xs font-black uppercase tracking-widest text-tatt-gray">Status</dt>
+                                <dd className="mt-1 text-sm font-bold text-foreground">{selectedApplication.status}</dd>
+                            </div>
+                            <div className="rounded-xl bg-background p-4">
+                                <dt className="text-xs font-black uppercase tracking-widest text-tatt-gray">Applied</dt>
+                                <dd className="mt-1 text-sm font-bold text-foreground">{new Date(selectedApplication.createdAt).toLocaleDateString()}</dd>
+                            </div>
+                            {selectedApplication.user?.phone && (
+                                <div className="rounded-xl bg-background p-4">
+                                    <dt className="text-xs font-black uppercase tracking-widest text-tatt-gray">Phone</dt>
+                                    <dd className="mt-1 text-sm font-bold text-foreground">{selectedApplication.user.phone}</dd>
+                                </div>
+                            )}
+                        </dl>
+                        <div className="mt-5 rounded-xl bg-background p-4">
+                            <h4 className="text-xs font-black uppercase tracking-widest text-tatt-gray">Interests and skills</h4>
+                            <p className="mt-2 whitespace-pre-wrap text-sm text-foreground">
+                                {Array.isArray(selectedApplication.interestsAndSkills)
+                                    ? selectedApplication.interestsAndSkills.join(", ")
+                                    : selectedApplication.interestsAndSkills || "Not provided"}
+                            </p>
+                        </div>
+                        {selectedApplication.serviceAreaInterest && (
+                            <div className="mt-4 rounded-xl bg-background p-4">
+                                <h4 className="text-xs font-black uppercase tracking-widest text-tatt-gray">Preferred service area</h4>
+                                <p className="mt-2 whitespace-pre-wrap text-sm text-foreground">{selectedApplication.serviceAreaInterest}</p>
+                            </div>
+                        )}
+                    </section>
+                </div>
+            )}
+
+            {previewRole && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" role="presentation" onClick={() => setPreviewRole(null)}>
+                    <section
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="admin-role-preview-title"
+                        className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-3xl border border-border bg-surface p-6 sm:p-8 shadow-2xl"
+                        onClick={(event) => event.stopPropagation()}
+                    >
+                        <div className="flex items-start justify-between gap-4 mb-6">
+                            <div>
+                                <p className="text-xs font-black uppercase tracking-widest text-tatt-lime">Volunteer Role Preview</p>
+                                <h2 id="admin-role-preview-title" className="mt-2 text-2xl font-black text-foreground">{previewRole.name}</h2>
+                            </div>
+                            <button onClick={() => setPreviewRole(null)} className="rounded-lg px-3 py-2 text-sm font-bold text-tatt-gray hover:bg-background cursor-pointer">Close</button>
+                        </div>
+                        <div className="flex flex-wrap gap-2 mb-6 text-xs font-bold">
+                            <span className="rounded-full bg-tatt-lime/10 px-3 py-1 text-tatt-lime">{previewRole.workMode === "REMOTE" ? "Remote" : "In person"}</span>
+                            <span className="rounded-full bg-background px-3 py-1 text-tatt-gray">{previewRole.chapter?.name || "Chapter"}</span>
+                            <span className="rounded-full bg-background px-3 py-1 text-tatt-gray">{previewRole.weeklyHours} hrs/week</span>
+                            <span className="rounded-full bg-background px-3 py-1 text-tatt-gray">{previewRole.durationMonths} months</span>
+                        </div>
+                        <p className="whitespace-pre-wrap text-sm leading-6 text-foreground/80">{previewRole.description}</p>
+                        {previewRole.responsibilities?.length > 0 && (
+                            <div className="mt-6">
+                                <h3 className="font-bold text-foreground mb-2">Responsibilities</h3>
+                                <ul className="list-disc space-y-1 pl-5 text-sm text-tatt-gray">{previewRole.responsibilities.map((item: string, index: number) => <li key={`${item}-${index}`}>{item}</li>)}</ul>
+                            </div>
+                        )}
+                        {previewRole.requiredSkills?.length > 0 && (
+                            <div className="mt-6">
+                                <h3 className="font-bold text-foreground mb-2">Required skills</h3>
+                                <p className="text-sm text-tatt-gray">{previewRole.requiredSkills.join(", ")}</p>
+                            </div>
+                        )}
+                    </section>
+                </div>
             )}
 
         </main>

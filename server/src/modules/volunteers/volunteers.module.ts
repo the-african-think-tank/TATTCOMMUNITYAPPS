@@ -13,6 +13,8 @@ import { VolunteerFeedback } from './entities/volunteer-feedback.entity';
 import { User } from '../iam/entities/user.entity';
 import { Connection } from '../connections/entities/connection.entity';
 import { ActivityTemplate } from './entities/activity-template.entity';
+import { VolunteerHourLog } from './entities/volunteer-hour-log.entity';
+import { PublicVolunteerRolesController } from './public-volunteer-roles.controller';
 import { ChaptersModule } from '../chapters/chapters.module';
 
 @Module({
@@ -25,13 +27,14 @@ import { ChaptersModule } from '../chapters/chapters.module';
             VolunteerStat,
             VolunteerTrainingProgress,
             VolunteerFeedback,
+            VolunteerHourLog,
             User,
             Connection,
             ActivityTemplate,
         ]),
         ChaptersModule,
     ],
-    controllers: [VolunteersController],
+    controllers: [VolunteersController, PublicVolunteerRolesController],
     providers: [VolunteersService, VolunteerGuard],
     exports: [VolunteersService],
 })

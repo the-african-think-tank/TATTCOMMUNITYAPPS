@@ -4,17 +4,9 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { 
-    PlusCircle, 
     ArrowLeft,
-    Search,
-    ChevronLeft,
-    ChevronRight,
     Loader2,
-    BookOpen,
-    CheckCircle2,
-    Calendar,
-    ArrowRightCircle,
-    Mail
+    ArrowRight
 } from "lucide-react";
 import api from "@/services/api";
 import toast from "react-hot-toast";
@@ -29,10 +21,7 @@ interface Volunteer {
     createdAt: string;
     volunteerStat?: {
         status: string;
-        impactPoints: number;
     };
-    // Let's assume progress is calculated or attached
-    onboardingProgress?: number; 
 }
 
 export default function OnboardingPage() {
@@ -43,10 +32,6 @@ export default function OnboardingPage() {
 
     const [volunteers, setVolunteers] = useState<Volunteer[]>([]);
     const [loading, setLoading] = useState(true);
-    const [page, setPage] = useState(1);
-    const [totalPages, setTotalPages] = useState(1);
-    const [search, setSearch] = useState("");
-    const [totalItems, setTotalItems] = useState(0);
 
     const fetchVolunteers = async () => {
         if (!user || (isRegionalAdmin && (isResolvingChapter || !assignedChapterId))) {
@@ -57,21 +42,13 @@ export default function OnboardingPage() {
         try {
             const { data } = await api.get(`/volunteers/admin/list`, {
                 params: {
-                    page,
+                    page: 1,
                     limit: 10,
-                    search: search || undefined,
                     status: 'TRAINING',
                     chapterId: isRegionalAdmin ? assignedChapterId : undefined
                 }
             });
-            // Mocking progress for visual effect since real data isn't joined yet
-            const augmentedData = data.data.map((v: any) => ({
-                ...v,
-                onboardingProgress: Math.floor(Math.random() * 80) + 10 // 10% to 90%
-            }));
-            setVolunteers(augmentedData);
-            setTotalPages(data.totalPages);
-            setTotalItems(data.total);
+            setVolunteers(data.data);
         } catch (error) {
             toast.error("Failed to load onboarding pipeline");
             console.error(error);
@@ -82,7 +59,7 @@ export default function OnboardingPage() {
 
     useEffect(() => {
         fetchVolunteers();
-    }, [page, search, isRegionalAdmin, assignedChapterId, isResolvingChapter, user?.id]);
+    }, [isRegionalAdmin, assignedChapterId, isResolvingChapter, user?.id]);
 
     return (
         <div className="space-y-8 animate-in fade-in duration-500">
@@ -110,93 +87,30 @@ export default function OnboardingPage() {
                     </div>
                 ) : (
                     volunteers.map((agent) => (
-                        <div 
-                            key={agent.id} 
-                            onClick={() => router.push(`/admin/volunteers/${agent.id}`)}
-                            className="bg-surface border border-border rounded-[2.5rem] p-6 flex flex-col md:flex-row gap-6 hover:border-tatt-lime/40 transition-all group overflow-hidden relative cursor-pointer"
-                        >
-                            {/* Avatar and Info */}
-                            <div className="flex-shrink-0 flex flex-col items-center justify-center p-4 bg-background border border-border rounded-3xl w-full md:w-32">
-                                <div className="size-16 rounded-full bg-tatt-lime/10 text-tatt-lime flex items-center justify-center font-black text-xl border border-tatt-lime/20 mb-3 group-hover:scale-110 transition-transform">
+                        <article key={agent.id} className="flex flex-col gap-5 rounded-2xl border border-border bg-surface p-6 sm:flex-row sm:items-center sm:justify-between">
+                            <div className="flex min-w-0 items-center gap-4">
+                                <div className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-tatt-lime/10 text-sm font-black text-tatt-lime">
                                     {agent.firstName.charAt(0)}{agent.lastName.charAt(0)}
                                 </div>
-                                <p className="font-black text-[10px] text-center uppercase tracking-tighter text-foreground line-clamp-1">{agent.firstName} {agent.lastName}</p>
-                                <span className="text-[8px] font-bold text-tatt-gray mt-1 flex items-center gap-1 uppercase tracking-widest">
-                                    <Calendar size={10} className="text-tatt-lime" />
-                                    Phase 1 Trainee
+                                <div className="min-w-0">
+                                    <h4 className="truncate font-bold text-foreground">{agent.firstName} {agent.lastName}</h4>
+                                    <p className="truncate text-sm text-tatt-gray">{agent.email}</p>
+                                </div>
+                            </div>
+                            <div className="flex items-center justify-between gap-4 sm:justify-end">
+                                <span className="rounded-full border border-blue-500/20 bg-blue-500/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-blue-600">
+                                    {agent.volunteerStat?.status || "TRAINING"}
                                 </span>
+                                <button
+                                    onClick={() => router.push(`/admin/volunteers/${agent.id}`)}
+                                    className="inline-flex items-center gap-2 rounded-xl bg-tatt-lime px-5 py-3 text-xs font-black uppercase tracking-widest text-tatt-black hover:brightness-105 cursor-pointer"
+                                >
+                                    View Profile <ArrowRight size={14} />
+                                </button>
                             </div>
-
-                            {/* Progress Details */}
-                            <div className="flex-grow flex flex-col justify-between py-2">
-                                <div>
-                                    <div className="flex justify-between items-end mb-4">
-                                        <div className="space-y-1">
-                                            <h4 className="text-lg font-black uppercase italic tracking-tighter text-foreground">Training Module Sync</h4>
-                                            <p className="text-[10px] font-bold text-tatt-gray uppercase tracking-widest flex items-center gap-2">
-                                                <BookOpen size={12} className="text-tatt-lime" />
-                                                Community Standards & Protocols
-                                            </p>
-                                        </div>
-                                        <p className="text-2xl font-black italic text-tatt-lime tracking-tighter">{agent.onboardingProgress}%</p>
-                                    </div>
-
-                                    {/* Large Progress Bar */}
-                                    <div className="w-full h-4 bg-background border border-border rounded-full overflow-hidden p-1">
-                                        <div 
-                                            className="h-full bg-tatt-lime rounded-full transition-all duration-1000 ease-out relative group/bar" 
-                                            style={{ width: `${agent.onboardingProgress}%` }}
-                                        >
-                                            <div className="absolute inset-0 bg-white/20 animate-pulse"></div>
-                                        </div>
-                                    </div>
-
-                                    <div className="flex justify-between mt-3 px-1">
-                                        <span className="text-[9px] font-black text-tatt-gray uppercase tracking-[0.2em] flex items-center gap-1.5">
-                                            <CheckCircle2 size={10} className="text-tatt-lime" />
-                                            Doc Signed
-                                        </span>
-                                        <span className="text-[9px] font-black text-tatt-gray uppercase tracking-[0.2em] flex items-center gap-1.5 opacity-40">
-                                            Background Sync
-                                        </span>
-                                        <span className="text-[9px] font-black text-tatt-gray uppercase tracking-[0.2em] flex items-center gap-1.5 opacity-40">
-                                            ID Verified
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <div className="flex items-center justify-end gap-3 mt-6">
-                                    <button className="p-2 rounded-xl border border-border hover:bg-background transition-all text-tatt-gray hover:text-tatt-lime">
-                                        <Mail size={16} />
-                                    </button>
-                                    <button className="px-6 py-2.5 rounded-xl bg-tatt-lime text-tatt-black text-[10px] font-black uppercase tracking-widest flex items-center gap-2 hover:brightness-105 transition-all">
-                                        Accelerate Hub
-                                        <ArrowRightCircle size={14} />
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
+                        </article>
                     ))
                 )}
-            </div>
-
-            {/* Bottom Nav Stats */}
-            <div className="p-8 bg-surface rounded-[2.5rem] border border-border border-dashed flex flex-wrap gap-8 justify-around items-center">
-                 <div className="space-y-1">
-                    <p className="text-[9px] font-black text-tatt-gray uppercase tracking-[0.3em]">Total Pipeline</p>
-                    <p className="text-3xl font-black italic text-foreground tracking-tighter">{totalItems}</p>
-                 </div>
-                 <div className="w-px h-12 bg-border"></div>
-                 <div className="space-y-1">
-                    <p className="text-[9px] font-black text-tatt-gray uppercase tracking-[0.3em]">Estimated Deployment</p>
-                    <p className="text-3xl font-black italic text-foreground tracking-tighter">~ 4.5 Days</p>
-                 </div>
-                 <div className="w-px h-12 bg-border"></div>
-                 <div className="space-y-1 text-right">
-                    <button className="px-6 py-3 rounded-xl bg-background border border-border text-[9px] font-black uppercase tracking-widest hover:border-tatt-lime transition-all">
-                        Bulk Remind Trainees
-                    </button>
-                 </div>
             </div>
         </div>
     );

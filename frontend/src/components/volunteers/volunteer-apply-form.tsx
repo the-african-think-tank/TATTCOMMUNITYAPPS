@@ -17,7 +17,7 @@ import {
     Phone,
     UserCircle,
 } from "lucide-react";
-import type { ApplyVolunteerPayload } from "@/types/volunteers";
+import type { ApplyVolunteerPayload, VolunteerRole } from "@/types/volunteers";
 
 const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const DAY_SHORT: Record<string, string> = {
@@ -40,6 +40,7 @@ type VolunteerApplyFormProps = {
     onSuccess?: (() => void) | undefined;
     compact?: boolean | undefined;
 };
+type RoleDetails = VolunteerRole & { chapterId?: string };
 
 // Track active cells: Record<day, Set<TimeSlot>>
 type AvailGrid = Record<string, Set<TimeSlot>>;
@@ -62,7 +63,7 @@ function gridHasAny(grid: AvailGrid) {
     return DAYS.some((d) => (grid[d]?.size ?? 0) > 0);
 }
 
-export function VolunteerApplyForm({ roleId, onSuccess, compact = false }: VolunteerApplyFormProps) {
+export function VolunteerApplyForm({ roleId, onSuccess }: VolunteerApplyFormProps) {
     const [submitting, setSubmitting] = useState(false);
     const [success, setSuccess] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -84,13 +85,13 @@ export function VolunteerApplyForm({ roleId, onSuccess, compact = false }: Volun
 
     // Statement
     const [reasonForApplying, setReasonForApplying] = useState("");
+    const [serviceArea, setServiceArea] = useState("");
     const [questionsForAdmin, setQuestionsForAdmin] = useState("");
     const [phoneNumber, setPhoneNumber] = useState("");
     const [birthDate, setBirthDate] = useState("");
 
     // Role Details (if applicable)
-    const [role, setRole] = useState<any>(null);
-    const [roleLoading, setRoleLoading] = useState(false);
+    const [role, setRole] = useState<RoleDetails | null>(null);
 
     // Completion %
     const completion = Math.min(
@@ -107,14 +108,12 @@ export function VolunteerApplyForm({ roleId, onSuccess, compact = false }: Volun
         api.get("/chapters").then((r) => setChapters(r.data)).catch(() => {});
         
         if (roleId) {
-            setRoleLoading(true);
-            api.get(`/volunteers/roles/${roleId}`)
+            api.get<RoleDetails>(`/volunteers/roles/${roleId}`)
                 .then((r) => {
                     setRole(r.data);
                     if (r.data.chapterId) setSelectedChapterId(r.data.chapterId);
                 })
-                .catch(() => {})
-                .finally(() => setRoleLoading(false));
+                .catch(() => {});
         }
     }, [roleId]);
 
@@ -154,12 +153,13 @@ export function VolunteerApplyForm({ roleId, onSuccess, compact = false }: Volun
         setSubmitting(true);
         setError(null);
         try {
-            const payload: ApplyVolunteerPayload = {
+            const payload: ApplyVolunteerPayload & { serviceAreaInterest?: string | undefined } = {
                 roleId: roleId || undefined,
                 interestsAndSkills: selectedSkills,
                 weeklyAvailability: gridToApiFormat(availGrid),
                 hoursAvailablePerWeek: Object.values(gridToApiFormat(availGrid)).flat().length * 4,
                 reasonForApplying,
+                serviceAreaInterest: serviceArea.trim() || undefined,
                 questionsForAdmin: questionsForAdmin.trim() || undefined,
                 phoneNumber: phoneNumber.trim() || undefined,
                 birthDate: birthDate || undefined,
@@ -406,6 +406,18 @@ export function VolunteerApplyForm({ roleId, onSuccess, compact = false }: Volun
                             required
                             className="w-full bg-background border border-border rounded-xl p-4 text-sm text-foreground placeholder:text-tatt-gray focus:ring-2 focus:ring-tatt-lime focus:border-transparent outline-none resize-none transition-all"
                         />
+                        <div className="mt-4">
+                            <label className="block text-sm font-medium text-foreground mb-2">
+                                Is there a specific area of service you&apos;d like to serve in? <span className="text-tatt-gray font-normal">(optional)</span>
+                            </label>
+                            <textarea
+                                value={serviceArea}
+                                onChange={(e) => setServiceArea(e.target.value)}
+                                placeholder="For example, research, community outreach, or policy advocacy."
+                                rows={2}
+                                className="w-full bg-background border border-border rounded-xl p-4 text-sm text-foreground placeholder:text-tatt-gray focus:ring-2 focus:ring-tatt-lime focus:border-transparent outline-none resize-none transition-all"
+                            />
+                        </div>
                         <div className="mt-4">
                             <label className="block text-sm font-medium text-foreground mb-2">
                                 Questions for admin <span className="text-tatt-gray font-normal">(optional)</span>

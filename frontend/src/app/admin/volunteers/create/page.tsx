@@ -30,12 +30,14 @@ export default function CreateVolunteerRolePage() {
     const { chapterId: assignedChapterId, isLoading: isResolvingChapter } = useAssignedChapterId();
 
     const [loading, setLoading] = useState(false);
+    const [editRoleId, setEditRoleId] = useState<string | null>(null);
     const [chapters, setChapters] = useState<any[]>([]);
     
     // Form State
     const [formData, setFormData] = useState({
         name: "",
         location: "",
+        workMode: "IN_PERSON" as "REMOTE" | "IN_PERSON",
         chapterId: "",
         weeklyHours: 10,
         durationMonths: 6,
@@ -49,8 +51,29 @@ export default function CreateVolunteerRolePage() {
     const [newResp, setNewResp] = useState("");
     const [newSkill, setNewSkill] = useState("");
     const [isGradeOpen, setIsGradeOpen] = useState(false);
+    const [previewOpen, setPreviewOpen] = useState(false);
 
     const grades = ["Contributor", "Lead", "Senior Advisor", "Fellow"];
+
+    useEffect(() => {
+        const roleId = new URLSearchParams(window.location.search).get("edit");
+        if (!roleId) return;
+        setEditRoleId(roleId);
+        const loadRole = async () => {
+            try {
+                const { data: role } = await api.get(`/volunteers/admin/roles/${roleId}`);
+                setFormData((previous) => ({
+                    ...previous,
+                    ...role,
+                    openUntil: role.openUntil ? new Date(role.openUntil).toISOString().slice(0, 10) : previous.openUntil,
+                    workMode: role.workMode === "REMOTE" ? "REMOTE" : "IN_PERSON",
+                }));
+            } catch (error: any) {
+                toast.error(error.response?.data?.message || "Could not load role for editing");
+            }
+        };
+        void loadRole();
+    }, []);
 
     useEffect(() => {
         const fetchChapters = async () => {
@@ -64,7 +87,8 @@ export default function CreateVolunteerRolePage() {
                 const defaultChapter = isRegionalAdmin
                     ? availableChapters[0]
                     : availableChapters.find((c: any) => c.id === user?.chapterId) || availableChapters[0];
-                if (defaultChapter) {
+                const isEditing = Boolean(new URLSearchParams(window.location.search).get("edit"));
+                if (defaultChapter && !isEditing) {
                     setFormData(prev => ({ 
                         ...prev, 
                         chapterId: defaultChapter.id,
@@ -140,17 +164,27 @@ export default function CreateVolunteerRolePage() {
             toast.error("Commitment hours must be greater than 0");
             return;
         }
+        if (!Number.isInteger(formData.durationMonths) || formData.durationMonths < 1 || formData.durationMonths > 12) {
+            toast.error("Role duration must be between 1 and 12 months");
+            return;
+        }
 
         setLoading(true);
         try {
-            await api.post("/volunteers/roles", {
+            const payload = {
                 ...formData,
                 isActive: !draft,
+                isDraft: draft,
                 // Ensure number types for backend compatibility
                 weeklyHours: Number(formData.weeklyHours),
                 durationMonths: Number(formData.durationMonths)
-            });
-            toast.success(draft ? "Role saved as draft" : "Volunteer role published successfully!");
+            };
+            if (editRoleId) {
+                await api.patch(`/volunteers/admin/roles/${editRoleId}`, payload);
+            } else {
+                await api.post("/volunteers/roles", payload);
+            }
+            toast.success(draft ? "Role saved as draft" : editRoleId ? "Role updated and published" : "Volunteer role published successfully!");
             router.push("/admin/volunteers");
         } catch (err: any) {
             toast.error(err.response?.data?.message || "Failed to create role. Please check all fields.");
@@ -167,7 +201,7 @@ export default function CreateVolunteerRolePage() {
                 <div className="flex items-center gap-2 text-sm text-tatt-gray">
                     <button onClick={() => router.push('/admin/volunteers')} className="hover:text-tatt-lime transition-colors">Volunteers</button>
                     <ChevronRight size={14} className="opacity-40" />
-                    <span className="text-foreground font-bold">Create New Role</span>
+                    <span className="text-foreground font-bold">{editRoleId ? "Edit Role" : "Create New Role"}</span>
                 </div>
                 <div className="flex items-center gap-4 md:gap-6">
                     <button className="text-tatt-gray hover:text-tatt-lime relative">
@@ -186,7 +220,7 @@ export default function CreateVolunteerRolePage() {
                     <button onClick={() => router.back()} className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-tatt-gray hover:text-tatt-lime transition-all mb-4">
                         <ArrowLeft size={14} /> Back to Dashboard
                     </button>
-                    <h2 className="text-4xl font-black text-foreground tracking-tight">Create Volunteer Role</h2>
+                    <h2 className="text-4xl font-black text-foreground tracking-tight">{editRoleId ? "Edit Volunteer Role" : "Create Volunteer Role"}</h2>
                     <p className="text-tatt-gray max-w-2xl font-medium leading-relaxed">Define an impact-driven opportunity within the TATT ecosystem. High-quality listings attract experienced professionals.</p>
                 </div>
 
@@ -197,9 +231,10 @@ export default function CreateVolunteerRolePage() {
                         <p className="text-tatt-gray text-[10px] font-black uppercase tracking-wider mb-1">Commitment (Hrs/Wk)</p>
                         <input 
                             type="number"
+                            min={1}
                             value={formData.weeklyHours}
                             onChange={(e) => setFormData({ ...formData, weeklyHours: Number(e.target.value) })}
-                            className="w-full border-none bg-transparent p-0 text-foreground font-black text-lg focus:ring-0 placeholder:text-tatt-gray/30" 
+                            className="w-full border border-border rounded-lg bg-background px-3 py-2 text-foreground font-black text-lg focus:ring-2 focus:ring-tatt-lime/30 outline-none"
                             placeholder="e.g. 10" 
                         />
                     </div>
@@ -210,7 +245,7 @@ export default function CreateVolunteerRolePage() {
                         <div className="relative">
                             <button 
                                 onClick={() => setIsGradeOpen(!isGradeOpen)}
-                                className="w-full text-left flex items-center justify-between text-foreground font-black text-lg outline-none"
+                                className="w-full text-left flex items-center justify-between text-foreground font-black text-lg outline-none cursor-pointer"
                             >
                                 {formData.grade}
                                 <ChevronRight size={18} className={`transition-transform duration-300 ${isGradeOpen ? 'rotate-90' : ''}`} />
@@ -241,9 +276,11 @@ export default function CreateVolunteerRolePage() {
                         <p className="text-tatt-gray text-[10px] font-black uppercase tracking-wider mb-1">Duration (Months)</p>
                         <input 
                             type="number"
+                            min={1}
+                            max={12}
                             value={formData.durationMonths}
-                            onChange={(e) => setFormData({ ...formData, durationMonths: Number(e.target.value) })}
-                            className="w-full border-none bg-transparent p-0 text-foreground font-black text-lg focus:ring-0 placeholder:text-tatt-gray/30" 
+                            onChange={(e) => setFormData({ ...formData, durationMonths: Math.min(12, Number(e.target.value)) })}
+                            className="w-full border border-border rounded-lg bg-background px-3 py-2 text-foreground font-black text-lg focus:ring-2 focus:ring-tatt-lime/30 outline-none cursor-text"
                             placeholder="e.g. 6" 
                         />
                     </div>
@@ -298,6 +335,17 @@ export default function CreateVolunteerRolePage() {
                                     placeholder="e.g. Accra, Ghana or Remote" 
                                     type="text"
                                 />
+                            </div>
+                            <div>
+                                <label className="block text-[10px] font-black text-tatt-gray uppercase tracking-widest mb-2">Work Arrangement</label>
+                                <select
+                                    value={formData.workMode}
+                                    onChange={(e) => setFormData({ ...formData, workMode: e.target.value as "REMOTE" | "IN_PERSON" })}
+                                    className="w-full bg-surface border border-border rounded-xl p-4 focus:ring-2 focus:ring-tatt-lime/20 focus:border-tatt-lime transition-all text-foreground font-bold outline-none shadow-sm cursor-pointer"
+                                >
+                                    <option value="IN_PERSON">In person</option>
+                                    <option value="REMOTE">Remote</option>
+                                </select>
                             </div>
                             <div className="md:col-span-2">
                                 <label className="block text-[10px] font-black text-tatt-gray uppercase tracking-widest mb-2">Application Deadline</label>
@@ -407,24 +455,23 @@ export default function CreateVolunteerRolePage() {
                             className="w-full sm:flex-1 bg-tatt-lime hover:bg-tatt-lime-vibrant text-tatt-black font-black py-5 rounded-xl shadow-xl shadow-tatt-lime/20 uppercase tracking-[0.2em] text-xs transition-all transform hover:-translate-y-1 active:scale-95 disabled:opacity-50 disabled:transform-none flex items-center justify-center gap-2"
                         >
                             {loading ? <Loader2 size={18} className="animate-spin" /> : null}
-                            Publish Role
+                            {editRoleId ? "Save and Publish" : "Publish Role"}
                         </button>
                         <button 
                             disabled={loading}
                             onClick={() => handleSubmit(true)}
                             className="w-full sm:flex-1 bg-foreground hover:bg-tatt-black text-surface font-black py-5 rounded-xl uppercase tracking-[0.2em] text-xs transition-all shadow-xl active:scale-95 disabled:opacity-50"
                         >
-                            Save as Draft
+                            {editRoleId ? "Save Draft" : "Save as Draft"}
                         </button>
                     </div>
                     <div className="flex flex-col sm:flex-row items-center gap-8">
                         <button onClick={() => router.back()} className="text-[10px] font-black uppercase tracking-widest text-tatt-gray hover:text-red-500 transition-colors">Discard Changes</button>
                         <button 
                             onClick={() => {
-                                localStorage.setItem('tatt_preview_role', JSON.stringify({ ...formData, createdAt: new Date().toISOString() }));
-                                router.push('/dashboard/volunteers/preview?preview=true');
+                                setPreviewOpen(true);
                             }}
-                            className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-foreground hover:text-tatt-lime transition-colors"
+                            className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-foreground hover:text-tatt-lime transition-colors cursor-pointer"
                         >
                             Preview Listing <Eye size={14} />
                         </button>
@@ -432,6 +479,46 @@ export default function CreateVolunteerRolePage() {
                     <p className="text-[9px] text-tatt-gray/40 uppercase tracking-[0.3em] font-black">Powered by The African Think Tank</p>
                 </div>
             </div>
+            {previewOpen && (
+                <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" role="presentation" onClick={() => setPreviewOpen(false)}>
+                    <section
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="role-preview-title"
+                        className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-3xl border border-border bg-surface p-6 sm:p-8 shadow-2xl"
+                        onClick={(event) => event.stopPropagation()}
+                    >
+                        <div className="flex items-start justify-between gap-4 mb-6">
+                            <div>
+                                <p className="text-xs font-black uppercase tracking-widest text-tatt-lime">Role Preview</p>
+                                <h2 id="role-preview-title" className="mt-2 text-2xl font-black text-foreground">{formData.name || "Untitled role"}</h2>
+                            </div>
+                            <button onClick={() => setPreviewOpen(false)} className="rounded-lg p-2 text-tatt-gray hover:bg-background cursor-pointer" aria-label="Close role preview">
+                                <X size={20} />
+                            </button>
+                        </div>
+                        <div className="flex flex-wrap gap-2 mb-6 text-xs font-bold">
+                            <span className="rounded-full bg-tatt-lime/10 px-3 py-1 text-tatt-lime">{formData.workMode === "REMOTE" ? "Remote" : "In person"}</span>
+                            <span className="rounded-full bg-background px-3 py-1 text-tatt-gray">{chapters.find((chapter) => chapter.id === formData.chapterId)?.name || "Chapter"}</span>
+                            <span className="rounded-full bg-background px-3 py-1 text-tatt-gray">{formData.weeklyHours} hrs/week</span>
+                            <span className="rounded-full bg-background px-3 py-1 text-tatt-gray">{formData.durationMonths} months</span>
+                        </div>
+                        <p className="whitespace-pre-wrap text-sm leading-6 text-foreground/80">{formData.description || "Role description will appear here."}</p>
+                        {formData.responsibilities.length > 0 && (
+                            <div className="mt-6">
+                                <h3 className="font-bold text-foreground mb-2">Responsibilities</h3>
+                                <ul className="list-disc space-y-1 pl-5 text-sm text-tatt-gray">{formData.responsibilities.map((item, index) => <li key={`${item}-${index}`}>{item}</li>)}</ul>
+                            </div>
+                        )}
+                        {formData.requiredSkills.length > 0 && (
+                            <div className="mt-6">
+                                <h3 className="font-bold text-foreground mb-2">Skills</h3>
+                                <p className="text-sm text-tatt-gray">{formData.requiredSkills.join(", ")}</p>
+                            </div>
+                        )}
+                    </section>
+                </div>
+            )}
         </main>
     );
 }

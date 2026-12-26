@@ -86,6 +86,12 @@ export class VolunteerApplication extends Model<VolunteerApplication> {
     birthDate?: Date;
 
     @Column({
+        type: DataType.STRING,
+        allowNull: true,
+    })
+    serviceAreaInterest?: string;
+
+    @Column({
         type: DataType.ENUM(...Object.values(ApplicationStatus)),
         defaultValue: ApplicationStatus.PENDING,
     })

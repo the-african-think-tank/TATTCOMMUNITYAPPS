@@ -58,7 +58,7 @@ export default function VolunteerProfilePage() {
                 setAdminNotes(res.data.stats?.adminNotes || "");
                 setRoleForm({
                     grade: res.data.stats?.grade || "SILVER",
-                    status: res.data.stats?.status || "ACTIVE",
+                    status: res.data.stats?.status === "SUSPENDED" ? "INACTIVE" : res.data.stats?.status || "ACTIVE",
                     currentRoleId: res.data.stats?.currentRoleId || "",
                     attendanceRate: res.data.stats?.attendanceRate || 100
                 });
@@ -206,8 +206,6 @@ export default function VolunteerProfilePage() {
 
     // Computed values
     const memberSince = new Date(user.createdAt).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
-    const attendanceRate = stats?.attendanceRate != null ? Number(stats.attendanceRate) : 100;
-
     return (
         <div className="min-h-screen bg-background text-foreground animate-in fade-in duration-700">
             {/* Header */}
@@ -291,39 +289,10 @@ export default function VolunteerProfilePage() {
                 </div>
 
                 {/* Stats Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                <div className="grid grid-cols-1 gap-6 sm:max-w-sm">
                     <div className="bg-surface p-6 rounded-2xl border border-border shadow-sm group hover:border-border/80 transition-all">
                         <p className="text-[10px] uppercase tracking-[0.2em] font-black text-tatt-gray">Total Hours</p>
                         <p className="text-3xl font-black mt-2 text-foreground">{stats?.totalHours || 0} <span className="text-sm text-tatt-gray">hrs</span></p>
-                        <div className="mt-3">
-                            <span className="text-[10px] font-bold text-tatt-lime-dark bg-tatt-lime/10 px-2 py-0.5 rounded uppercase tracking-widest">
-                                Lifetime Performance
-                            </span>
-                        </div>
-                    </div>
-                    <div className="bg-surface p-6 rounded-2xl border border-border shadow-sm group hover:border-border/80 transition-all">
-                        <p className="text-[10px] uppercase tracking-[0.2em] font-black text-tatt-gray">Attendance Rate</p>
-                        <p className="text-3xl font-black mt-2 text-foreground">{attendanceRate}%</p>
-                        <div className="w-full bg-background rounded-full h-1.5 mt-4 overflow-hidden">
-                            <div className="bg-tatt-lime h-full rounded-full transition-all duration-1000" style={{ width: `${attendanceRate}%` }}></div>
-                        </div>
-                    </div>
-                    <div className="bg-surface p-6 rounded-2xl border border-border shadow-sm group hover:border-border/80 transition-all">
-                        <p className="text-[10px] uppercase tracking-[0.2em] font-black text-tatt-gray">Chapter Rank</p>
-                        <p className="text-3xl font-black mt-2 text-foreground">
-                            {stats?.chapterRank ? `#${stats.chapterRank}` : '-'} <span className="text-sm text-tatt-gray">of {stats?.chapterTotal || '-'}</span>
-                        </p>
-                        <p className="text-[10px] text-tatt-lime-dark font-black mt-3 uppercase tracking-widest">
-                            {stats?.impactPoints || 0} Impact Points
-                        </p>
-                    </div>
-                    <div className="bg-surface p-6 rounded-2xl border border-border shadow-sm group hover:border-border/80 transition-all">
-                        <p className="text-[10px] uppercase tracking-[0.2em] font-black text-tatt-gray">Avg Rating</p>
-                        <p className="text-3xl font-black mt-2 text-foreground flex items-center gap-2">
-                            {stats?.rating ? Number(stats.rating).toFixed(1) : '0.0'}
-                            <Star size={24} className="text-tatt-yellow fill-tatt-yellow" />
-                        </p>
-                        <p className="text-[10px] font-bold text-tatt-gray mt-3 uppercase tracking-widest">Based on {stats?.ratingCount || 0} reviews</p>
                     </div>
                 </div>
 
@@ -534,7 +503,6 @@ export default function VolunteerProfilePage() {
                                         <option value="ACTIVE">ACTIVE</option>
                                         <option value="TRAINING">TRAINING</option>
                                         <option value="INACTIVE">INACTIVE</option>
-                                        <option value="SUSPENDED">SUSPENDED</option>
                                     </select>
                                 </div>
                             </div>

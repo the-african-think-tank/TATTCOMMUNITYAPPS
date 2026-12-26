@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Patch, Body, UseGuards, Request, Param, Query, HttpCode, HttpStatus, ForbiddenException } from '@nestjs/common';
+import { Controller, Post, Get, Patch, Delete, Body, UseGuards, Request, Param, Query, HttpCode, HttpStatus, ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiExtraModels } from '@nestjs/swagger';
 import { VolunteersService } from './volunteers.service';
 import { ChaptersService } from '../chapters/chapters.service';
@@ -9,16 +9,22 @@ import { Roles } from '../../common/decorators/roles.decorator';
 import { SystemRole } from '../iam/enums/roles.enum';
 import {
     CreateVolunteerRoleDto,
+    UpdateVolunteerRoleDto,
+    UpdateVolunteerRoleStatusDto,
     ApplyVolunteerDto,
     UpdateApplicationStatusDto,
     CreateActivityDto,
+    UpdateActivityDto,
     UpdateActivityStatusDto,
     CreateTrainingResourceDto,
+    AssignVolunteerTrainingDto,
+    LogVolunteerHoursDto,
     AddVolunteerFeedbackDto,
     UpdateVolunteerStatsDto
 } from './dto/volunteers.dto';
 import {
     VolunteerRoleSchema,
+    VolunteerRolesPageSchema,
     VolunteerApplicationSchema,
     VolunteerActivitySchema,
     VolunteerStatSchema,
@@ -62,10 +68,14 @@ export class VolunteersController {
         summary: 'Get all active volunteer roles',
         description: 'Retrieves current open positions for volunteers. Can be filtered by chapter.'
     })
-    @ApiResponse({ status: 200, type: [VolunteerRoleSchema] })
+    @ApiResponse({ status: 200, type: VolunteerRolesPageSchema })
     @Get('roles')
-    async getRoles(@Query('chapterId') chapterId?: string) {
-        return this.volunteersService.getActiveRoles(chapterId);
+    async getRoles(
+        @Query('chapterId') chapterId?: string,
+        @Query('page') page?: string,
+        @Query('limit') limit?: string,
+    ) {
+        return this.volunteersService.getActiveRoles(chapterId, Math.max(1, Number(page) || 1), Math.min(50, Math.max(1, Number(limit) || 10)));
     }
 
     @ApiOperation({
@@ -102,6 +112,28 @@ export class VolunteersController {
         return this.volunteersService.getVolunteerActivities(req.user.id);
     }
 
+    @ApiOperation({ summary: 'Log volunteer service hours' })
+    @UseGuards(VolunteerGuard)
+    @Post('my-hours')
+    async logMyHours(@Request() req, @Body() dto: LogVolunteerHoursDto) {
+        return this.volunteersService.logVolunteerHours(req.user.id, dto);
+    }
+
+    @ApiOperation({ summary: 'List the current volunteer’s hour entries' })
+    @UseGuards(VolunteerGuard)
+    @Get('my-hours')
+    async getMyHours(@Request() req) {
+        return this.volunteersService.getVolunteerHourLogs(req.user.id);
+    }
+
+    @ApiOperation({ summary: 'Get an assigned activity with its full details' })
+    @ApiResponse({ status: 200, type: VolunteerActivitySchema })
+    @UseGuards(VolunteerGuard)
+    @Get('my-activities/:id')
+    async getMyActivity(@Request() req, @Param('id') id: string) {
+        return this.volunteersService.getVolunteerActivity(req.user.id, id);
+    }
+
     @ApiOperation({
         summary: 'Update activity status',
         description: 'Mark an activity as COMPLETED or DECLINED. Completing activities awards points.'
@@ -120,8 +152,30 @@ export class VolunteersController {
     @ApiResponse({ status: 200, type: [TrainingResourceSchema] })
     @UseGuards(VolunteerGuard)
     @Get('training')
-    async getTraining() {
-        return this.volunteersService.getTrainingResources();
+    async getTraining(@Request() req) {
+        return this.volunteersService.getTrainingResources(req.user.id);
+    }
+
+    @ApiOperation({ summary: 'Get a training module and progress' })
+    @UseGuards(VolunteerGuard)
+    @Get('training/:id')
+    async getTrainingModule(@Request() req, @Param('id') id: string) {
+        return this.volunteersService.getTrainingResource(id, req.user.id);
+    }
+
+    @ApiOperation({ summary: 'Mark a training module complete' })
+    @UseGuards(VolunteerGuard)
+    @Patch('training/:id/complete')
+    async completeTrainingModule(@Request() req, @Param('id') id: string) {
+        return this.volunteersService.completeTrainingResource(id, req.user.id);
+    }
+
+    @ApiOperation({ summary: 'Get a training module for administration' })
+    @UseGuards(RolesGuard)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.VOLUNTEER_ADMIN, SystemRole.REGIONAL_ADMIN)
+    @Get('admin/training/:id')
+    async getAdminTrainingModule(@Param('id') id: string) {
+        return this.volunteersService.getTrainingResource(id);
     }
 
     @ApiOperation({ summary: 'Get volunteer role stats' })
@@ -157,7 +211,34 @@ export class VolunteersController {
     @Get('admin/roles/:id')
     async getRole(@Param('id') id: string, @Request() req) {
         const chapterId = await this.resolveChapterScope(req.user);
-        return this.volunteersService.getRoleById(id, chapterId);
+        return this.volunteersService.getRoleById(id, chapterId, true);
+    }
+
+    @ApiOperation({ summary: 'Update volunteer role (Admin)' })
+    @UseGuards(RolesGuard)
+    @Roles(SystemRole.VOLUNTEER_ADMIN, SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.REGIONAL_ADMIN)
+    @Patch('admin/roles/:id')
+    async updateRole(@Param('id') id: string, @Request() req, @Body() dto: UpdateVolunteerRoleDto) {
+        const chapterId = await this.resolveChapterScope(req.user, dto.chapterId);
+        return this.volunteersService.updateRole(id, dto, chapterId);
+    }
+
+    @ApiOperation({ summary: 'Publish or change volunteer role status (Admin)' })
+    @UseGuards(RolesGuard)
+    @Roles(SystemRole.VOLUNTEER_ADMIN, SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.REGIONAL_ADMIN)
+    @Patch('admin/roles/:id/status')
+    async updateRoleStatus(@Param('id') id: string, @Request() req, @Body() dto: UpdateVolunteerRoleStatusDto) {
+        const chapterId = await this.resolveChapterScope(req.user);
+        return this.volunteersService.updateRoleStatus(id, dto, chapterId);
+    }
+
+    @ApiOperation({ summary: 'Delete volunteer role (Admin)' })
+    @UseGuards(RolesGuard)
+    @Roles(SystemRole.VOLUNTEER_ADMIN, SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.REGIONAL_ADMIN)
+    @Delete('admin/roles/:id')
+    async deleteRole(@Param('id') id: string, @Request() req) {
+        const chapterId = await this.resolveChapterScope(req.user);
+        return this.volunteersService.deleteRole(id, chapterId);
     }
 
     @ApiOperation({ summary: 'Create a new volunteer role (Admin)' })
@@ -207,6 +288,45 @@ export class VolunteersController {
     async createActivity(@Request() req, @Body() dto: CreateActivityDto) {
         const chapterId = await this.resolveChapterScope(req.user, dto.chapterId);
         return this.volunteersService.createActivity(req.user.id, dto, chapterId);
+    }
+
+    @ApiOperation({ summary: 'List assigned volunteer activities (Admin)' })
+    @ApiResponse({ status: 200, type: [VolunteerActivitySchema] })
+    @UseGuards(RolesGuard)
+    @Roles(SystemRole.VOLUNTEER_ADMIN, SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.REGIONAL_ADMIN)
+    @Get('admin/activities')
+    async getAdminActivities(@Request() req, @Query('chapterId') chapterId?: string) {
+        const scopedChapterId = await this.resolveChapterScope(req.user, chapterId);
+        return this.volunteersService.getAdminActivities(scopedChapterId);
+    }
+
+    @ApiOperation({ summary: 'Get an assigned activity (Admin)' })
+    @ApiResponse({ status: 200, type: VolunteerActivitySchema })
+    @UseGuards(RolesGuard)
+    @Roles(SystemRole.VOLUNTEER_ADMIN, SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.REGIONAL_ADMIN)
+    @Get('admin/activities/:id')
+    async getAdminActivity(@Request() req, @Param('id') id: string) {
+        const chapterId = await this.resolveChapterScope(req.user);
+        return this.volunteersService.getAdminActivity(id, chapterId);
+    }
+
+    @ApiOperation({ summary: 'Update or reassign a volunteer activity (Admin)' })
+    @ApiResponse({ status: 200, type: VolunteerActivitySchema })
+    @UseGuards(RolesGuard)
+    @Roles(SystemRole.VOLUNTEER_ADMIN, SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.REGIONAL_ADMIN)
+    @Patch('admin/activities/:id')
+    async updateAdminActivity(@Request() req, @Param('id') id: string, @Body() dto: UpdateActivityDto) {
+        const chapterId = await this.resolveChapterScope(req.user);
+        return this.volunteersService.updateAdminActivity(id, dto, chapterId);
+    }
+
+    @ApiOperation({ summary: 'Delete an assigned volunteer activity (Admin)' })
+    @UseGuards(RolesGuard)
+    @Roles(SystemRole.VOLUNTEER_ADMIN, SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.REGIONAL_ADMIN)
+    @Delete('admin/activities/:id')
+    async deleteAdminActivity(@Request() req, @Param('id') id: string) {
+        const chapterId = await this.resolveChapterScope(req.user);
+        return this.volunteersService.deleteAdminActivity(id, chapterId);
     }
 
     @ApiOperation({ summary: 'Create training resource (Admin)' })
@@ -303,6 +423,19 @@ export class VolunteersController {
     async updateVolunteerStats(@Param('id') id: string, @Request() req, @Body() dto: UpdateVolunteerStatsDto) {
         const chapterId = await this.resolveChapterScope(req.user);
         return this.volunteersService.updateVolunteerStats(id, dto, chapterId);
+    }
+
+    @ApiOperation({ summary: 'Assign a training module to a volunteer' })
+    @UseGuards(RolesGuard)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.VOLUNTEER_ADMIN, SystemRole.REGIONAL_ADMIN)
+    @Post('admin/profile/:id/training')
+    async assignVolunteerTraining(
+        @Param('id') volunteerId: string,
+        @Request() req,
+        @Body() dto: AssignVolunteerTrainingDto,
+    ) {
+        const chapterId = await this.resolveChapterScope(req.user);
+        return this.volunteersService.assignTrainingResource(volunteerId, dto.resourceId, chapterId);
     }
 
     @ApiOperation({ summary: 'Get activity templates (Admin)' })

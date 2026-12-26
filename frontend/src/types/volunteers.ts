@@ -11,6 +11,10 @@ export interface VolunteerRole {
   durationMonths: number;
   openUntil: string;
   isActive: boolean;
+  isDraft?: boolean;
+  workMode?: "REMOTE" | "IN_PERSON";
+  isAssigned?: boolean;
+  applicationsCount?: number;
   chapter?: { id: string; name?: string; code?: string };
 }
 
@@ -27,4 +31,5 @@ export interface ApplyVolunteerPayload {
   questionsForAdmin?: string | undefined;
   phoneNumber?: string | undefined;
   birthDate?: string | undefined;
+  serviceAreaInterest?: string | undefined;
 }

@@ -32,6 +32,13 @@ export class VolunteerTrainingResource extends Model<VolunteerTrainingResource> 
     })
     mediaUrls: string[];
 
+    @Column({
+        type: DataType.JSONB,
+        allowNull: false,
+        defaultValue: [],
+    })
+    items: { title: string; url: string }[];
+
     @ForeignKey(() => User)
     @Column({
         type: DataType.UUID,
