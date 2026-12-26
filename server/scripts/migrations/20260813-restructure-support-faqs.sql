@@ -10,21 +10,31 @@ CREATE TABLE IF NOT EXISTS support_faq_categories (
 ALTER TABLE support_faqs ADD COLUMN IF NOT EXISTS "categoryId" UUID REFERENCES support_faq_categories(id) ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- Migrate existing categories from support_faqs into support_faq_categories
-INSERT INTO support_faq_categories (id, category, "createdAt", "updatedAt")
-SELECT DISTINCT 
-    gen_random_uuid(), 
-    UPPER(TRIM(category)), 
-    NOW(), 
-    NOW()
-FROM support_faqs
-WHERE category IS NOT NULL AND category != ''
-ON CONFLICT (category) DO NOTHING;
+-- sequelize.sync({ alter: true }) may already have removed the legacy column.
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name = 'support_faqs'
+          AND column_name = 'category'
+    ) THEN
+        INSERT INTO support_faq_categories (id, category, "createdAt", "updatedAt")
+        SELECT DISTINCT
+            gen_random_uuid(),
+            UPPER(TRIM(sf.category)),
+            NOW(),
+            NOW()
+        FROM support_faqs AS sf
+        WHERE sf.category IS NOT NULL AND sf.category != ''
+        ON CONFLICT (category) DO NOTHING;
 
--- Map and set categoryId in support_faqs
-UPDATE support_faqs sf
-SET "categoryId" = sfc.id
-FROM support_faq_categories sfc
-WHERE UPPER(TRIM(sf.category)) = sfc.category;
+        UPDATE support_faqs AS sf
+        SET "categoryId" = sfc.id
+        FROM support_faq_categories AS sfc
+        WHERE UPPER(TRIM(sf.category)) = sfc.category;
 
--- Drop the old category string column from support_faqs
-ALTER TABLE support_faqs DROP COLUMN IF EXISTS category;
+        ALTER TABLE support_faqs DROP COLUMN IF EXISTS category;
+    END IF;
+END $$;

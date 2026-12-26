@@ -167,4 +167,3 @@ UPDATE "membership_plans"
 SET "eventDiscountPercent" = 25
 WHERE "tier" IN ('FREE', 'UBUNTU', 'IMANI', 'KIONGOZI')
   AND "eventDiscountPercent" IS DISTINCT FROM 25;
-\
