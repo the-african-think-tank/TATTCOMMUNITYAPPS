@@ -1,5 +1,18 @@
-import { CommunityTier } from '../iam/enums/roles.enum';
-import { MembershipService } from './membership.service';
+import { CommunityTier, SystemRole } from '../iam/enums/roles.enum';
+import { Op } from 'sequelize';
+import { calculateMembershipGrowthRate, MembershipService } from './membership.service';
+
+describe('calculateMembershipGrowthRate', () => {
+    it('calculates relative change from the previous period', () => {
+        expect(calculateMembershipGrowthRate(3, 1)).toBe('+200.0%');
+        expect(calculateMembershipGrowthRate(1, 2)).toBe('-50.0%');
+    });
+
+    it('does not present a fabricated percentage when there is no previous-period baseline', () => {
+        expect(calculateMembershipGrowthRate(0, 0)).toBe('0%');
+        expect(calculateMembershipGrowthRate(2, 0)).toBe('—');
+    });
+});
 
 describe('MembershipService default plan benefits', () => {
     const createPlan = jest.fn().mockImplementation(async (plan: Record<string, unknown>) => plan);
@@ -42,6 +55,79 @@ describe('MembershipService default plan benefits', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         planRepo.count.mockResolvedValue(0);
+    });
+
+    describe('MembershipService membership analytics', () => {
+        it('compares member signups over matching month-to-date periods and excludes staff', async () => {
+            jest.useFakeTimers().setSystemTime(new Date(2026, 11, 26, 18, 13, 25));
+            const currentSignups = {
+                [CommunityTier.FREE]: 3,
+                [CommunityTier.UBUNTU]: 1,
+                [CommunityTier.IMANI]: 0,
+                [CommunityTier.KIONGOZI]: 2,
+            };
+            const previousSignups = {
+                [CommunityTier.FREE]: 2,
+                [CommunityTier.UBUNTU]: 2,
+                [CommunityTier.IMANI]: 0,
+                [CommunityTier.KIONGOZI]: 0,
+            };
+            const currentMembers = {
+                [CommunityTier.FREE]: 60,
+                [CommunityTier.UBUNTU]: 3,
+                [CommunityTier.IMANI]: 2,
+                [CommunityTier.KIONGOZI]: 0,
+            };
+            const userRepo = {
+                findAll: jest.fn().mockResolvedValue([]),
+                count: jest.fn().mockImplementation(({ where }: { where: Record<PropertyKey, any> }) => {
+                    if (!where.createdAt) return Promise.resolve(currentMembers[where.communityTier as CommunityTier]);
+                    return Promise.resolve(
+                        (where.createdAt[Op.gte] as Date).getMonth() === 11
+                            ? currentSignups[where.communityTier as CommunityTier]
+                            : previousSignups[where.communityTier as CommunityTier],
+                    );
+                }),
+            };
+            const service = new MembershipService(
+                {} as never,
+                {} as never,
+                {} as never,
+                userRepo as never,
+                {} as never,
+                {} as never,
+                {} as never,
+                {} as never,
+                {} as never,
+                {} as never,
+            );
+
+            try {
+                const analytics = await service.getMembershipAnalytics();
+
+                expect(analytics.stats).toMatchObject({
+                    total: 65,
+                    free: 60,
+                    ubuntu: 3,
+                    imani: 2,
+                    kiongozi: 0,
+                    freeRate: '+50.0%',
+                    ubuntuRate: '-50.0%',
+                    imaniRate: '0%',
+                    kiongoziRate: '—',
+                });
+                expect(userRepo.count).toHaveBeenCalledWith(expect.objectContaining({
+                    where: expect.objectContaining({ systemRole: SystemRole.COMMUNITY_MEMBER }),
+                }));
+
+                const previousPeriod = userRepo.count.mock.calls
+                    .map(([options]) => options.where.createdAt)
+                    .find((createdAt) => createdAt?.[Op.gte]?.getMonth() === 10);
+                expect(previousPeriod?.[Op.lt]).toEqual(new Date(2026, 10, 26, 18, 13, 25));
+            } finally {
+                jest.useRealTimers();
+            }
+        });
     });
 
     it('matches the core feature progression from Sankofa through Kiongozi', async () => {

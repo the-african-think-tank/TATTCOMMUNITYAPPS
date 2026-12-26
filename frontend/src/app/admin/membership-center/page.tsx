@@ -982,6 +982,8 @@ export default function MembershipCenterPage() {
 }
 
 function StatCard({ label, value, change, isPositive, onClick }: { label: string, value: string | number, change: string, isPositive: boolean, onClick?: () => void }) {
+    const hasComparableGrowth = change !== "—";
+
     return (
         <div 
             onClick={onClick}
@@ -990,8 +992,11 @@ function StatCard({ label, value, change, isPositive, onClick }: { label: string
             <div className="text-[10px] font-black text-tatt-gray uppercase tracking-[0.2em] mb-3 group-hover:text-foreground transition-colors">{label}</div>
             <div className="flex items-baseline space-x-3">
                 <span className="text-3xl font-black tracking-tighter italic">{typeof value === 'number' ? value.toLocaleString() : value}</span>
-                <div className={`flex items-center gap-0.5 text-[10px] font-black italic tracking-tighter ${isPositive ? 'text-green-500' : 'text-red-500'}`}>
-                    {isPositive ? <ArrowUpRight size={10} strokeWidth={3} /> : <ArrowUpRight className="rotate-90" size={10} strokeWidth={3} />}
+                <div
+                    title="Month-to-date new member signups compared with the same elapsed period last month"
+                    className={`flex items-center gap-0.5 text-[10px] font-black italic tracking-tighter ${!hasComparableGrowth ? 'text-tatt-gray' : isPositive ? 'text-green-500' : 'text-red-500'}`}
+                >
+                    {hasComparableGrowth && (isPositive ? <ArrowUpRight size={10} strokeWidth={3} /> : <ArrowUpRight className="rotate-90" size={10} strokeWidth={3} />)}
                     {change}
                 </div>
             </div>

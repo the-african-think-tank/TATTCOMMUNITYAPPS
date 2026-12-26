@@ -17,6 +17,12 @@ import { BroadcastsService } from '../notifications/services/broadcasts.service'
 import { BroadcastAudience } from '../notifications/entities/broadcast.entity';
 import { StripeCatalogService } from '../billing/stripe/services/stripe-catalog.service';
 
+export function calculateMembershipGrowthRate(current: number, previous: number): string {
+    if (previous === 0) return current === 0 ? '0%' : '—';
+    const rate = ((current - previous) / previous) * 100;
+    return `${rate >= 0 ? '+' : ''}${rate.toFixed(1)}%`;
+}
+
 @Injectable()
 export class MembershipService implements OnApplicationBootstrap {
     private readonly logger = new Logger(MembershipService.name);
@@ -514,6 +520,17 @@ export class MembershipService implements OnApplicationBootstrap {
         const now = new Date();
         const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
         const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+        const lastMonthLastDay = new Date(now.getFullYear(), now.getMonth(), 0).getDate();
+        const comparisonDay = Math.min(now.getDate(), lastMonthLastDay);
+        const previousPeriodEnd = new Date(
+            now.getFullYear(),
+            now.getMonth() - 1,
+            comparisonDay,
+            now.getHours(),
+            now.getMinutes(),
+            now.getSeconds(),
+            now.getMilliseconds(),
+        );
         const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
 
         const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -533,6 +550,7 @@ export class MembershipService implements OnApplicationBootstrap {
                     [Sequelize.fn('COUNT', Sequelize.col('id')), 'count']
                 ],
                 where: {
+                    systemRole: SystemRole.COMMUNITY_MEMBER,
                     communityTier: tier,
                     createdAt: { [Op.gte]: sixMonthsAgo }
                 },
@@ -555,38 +573,44 @@ export class MembershipService implements OnApplicationBootstrap {
         }
 
         // Tier counts for current stats cards
-        const ubuntuCount = await this.userRepo.count({ where: { communityTier: CommunityTier.UBUNTU } });
-        const imaniCount = await this.userRepo.count({ where: { communityTier: CommunityTier.IMANI } });
-        const kiongoziCount = await this.userRepo.count({ where: { communityTier: CommunityTier.KIONGOZI } });
-        const freeMembers = await this.userRepo.count({ where: { communityTier: CommunityTier.FREE } });
+        const tierStats = await Promise.all(monitoredTiers.map(async (tier) => {
+            const [memberCount, currentPeriodSignups, previousPeriodSignups] = await Promise.all([
+                this.userRepo.count({
+                    where: { systemRole: SystemRole.COMMUNITY_MEMBER, communityTier: tier }
+                }),
+                this.userRepo.count({
+                    where: {
+                        systemRole: SystemRole.COMMUNITY_MEMBER,
+                        communityTier: tier,
+                        createdAt: { [Op.gte]: currentMonthStart, [Op.lt]: now }
+                    }
+                }),
+                this.userRepo.count({
+                    where: {
+                        systemRole: SystemRole.COMMUNITY_MEMBER,
+                        communityTier: tier,
+                        createdAt: { [Op.gte]: lastMonthStart, [Op.lt]: previousPeriodEnd }
+                    }
+                }),
+            ]);
 
-        // Calculate Total Growth Rate (Current Month vs Last Month)
-        const currentMonthCount = await this.userRepo.count({
-            where: { createdAt: { [Op.gte]: currentMonthStart } }
-        });
-        const lastMonthCount = await this.userRepo.count({
-            where: {
-                createdAt: {
-                    [Op.gte]: lastMonthStart,
-                    [Op.lt]: currentMonthStart
-                }
-            }
-        });
-
-        let totalGrowthRate = "0%";
-        if (lastMonthCount === 0) {
-            totalGrowthRate = currentMonthCount > 0 ? `+${currentMonthCount * 100}%` : "0%";
-        } else {
-            const rate = ((currentMonthCount - lastMonthCount) / lastMonthCount) * 100;
-            totalGrowthRate = `${rate >= 0 ? '+' : ''}${rate.toFixed(1)}%`;
-        }
-
-        // Helper to calculate tier specific rate
-        const calculateRate = (current: number, last: number) => {
-            if (last === 0) return current > 0 ? `+${current * 100}%` : "0%";
-            const rate = ((current - last) / last) * 100;
-            return `${rate >= 0 ? '+' : ''}${rate.toFixed(1)}%`;
-        };
+            return {
+                tier,
+                memberCount,
+                currentPeriodSignups,
+                previousPeriodSignups,
+                growthRate: calculateMembershipGrowthRate(currentPeriodSignups, previousPeriodSignups),
+            };
+        }));
+        const tierStatsByTier = new Map(tierStats.map((stats) => [stats.tier, stats]));
+        const freeMembers = tierStatsByTier.get(CommunityTier.FREE)?.memberCount ?? 0;
+        const ubuntuCount = tierStatsByTier.get(CommunityTier.UBUNTU)?.memberCount ?? 0;
+        const imaniCount = tierStatsByTier.get(CommunityTier.IMANI)?.memberCount ?? 0;
+        const kiongoziCount = tierStatsByTier.get(CommunityTier.KIONGOZI)?.memberCount ?? 0;
+        const totalGrowthRate = calculateMembershipGrowthRate(
+            tierStats.reduce((total, stats) => total + stats.currentPeriodSignups, 0),
+            tierStats.reduce((total, stats) => total + stats.previousPeriodSignups, 0),
+        );
 
         return {
             labels: growthLabels,
@@ -599,10 +623,10 @@ export class MembershipService implements OnApplicationBootstrap {
                 imani: imaniCount,
                 kiongozi: kiongoziCount,
                 activeGrowth: totalGrowthRate,
-                freeRate: calculateRate(tierGrowth[CommunityTier.FREE]?.[5] || 0, tierGrowth[CommunityTier.FREE]?.[4] || 0),
-                ubuntuRate: calculateRate(tierGrowth[CommunityTier.UBUNTU]?.[5] || 0, tierGrowth[CommunityTier.UBUNTU]?.[4] || 0),
-                imaniRate: calculateRate(tierGrowth[CommunityTier.IMANI]?.[5] || 0, tierGrowth[CommunityTier.IMANI]?.[4] || 0),
-                kiongoziRate: calculateRate(tierGrowth[CommunityTier.KIONGOZI]?.[5] || 0, tierGrowth[CommunityTier.KIONGOZI]?.[4] || 0),
+                freeRate: tierStatsByTier.get(CommunityTier.FREE)?.growthRate ?? '0%',
+                ubuntuRate: tierStatsByTier.get(CommunityTier.UBUNTU)?.growthRate ?? '0%',
+                imaniRate: tierStatsByTier.get(CommunityTier.IMANI)?.growthRate ?? '0%',
+                kiongoziRate: tierStatsByTier.get(CommunityTier.KIONGOZI)?.growthRate ?? '0%',
             }
         };
     }
