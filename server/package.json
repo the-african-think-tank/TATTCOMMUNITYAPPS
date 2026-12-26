@@ -46,6 +46,7 @@
     "@nestjs/swagger": "^11.2.6",
     "@nestjs/throttler": "^6.5.0",
     "@nestjs/websockets": "^11.1.14",
+    "@sentry/nestjs": "11.29.0",
     "@types/multer": "^2.0.0",
     "@types/pg": "^8.20.0",
     "@types/qrcode": "^1.5.6",

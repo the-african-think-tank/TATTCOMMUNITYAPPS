@@ -8,7 +8,8 @@ import {
     OnGatewayDisconnect,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { UseGuards, Logger, UnauthorizedException } from '@nestjs/common';
+import { UseGuards, UseFilters, Logger, UnauthorizedException } from '@nestjs/common';
+import { SentryGlobalFilter } from '@sentry/nestjs/setup';
 import { JwtService } from '@nestjs/jwt';
 import { MessagesService } from './messages.service';
 import { MessageStatus } from './entities/direct-message.entity';
@@ -34,6 +35,7 @@ import { Op } from 'sequelize';
     },
     namespace: 'messages',
 })
+@UseFilters(new SentryGlobalFilter())
 export class MessagesGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @WebSocketServer()
     server: Server;

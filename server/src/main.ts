@@ -1,5 +1,6 @@
 // Force reload
 // Trigger table sync
+import './instrument';
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { Sequelize } from 'sequelize-typescript';
