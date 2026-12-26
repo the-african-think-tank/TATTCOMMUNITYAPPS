@@ -52,13 +52,10 @@ function EventCheckoutContent() {
         if (!event || !user) return 0;
         const bPrice = Number(event.basePrice || 0);
 
-        if (user.communityTier === "KIONGOZI") return 0;
-        if (user.communityTier === "IMANI") {
+        if (user.communityTier === "IMANI" || user.communityTier === "KIONGOZI") {
             if (event.type === "WORKSHOP") return 0;
-            if (event.type === "MIXER") return bPrice * 0.75;
         }
-        if (user.communityTier === "UBUNTU") return bPrice * 0.85;
-        return bPrice;
+        return bPrice * 0.75;
     }, [event, user]);
 
     const handleCompletePayment = async (e: React.FormEvent) => {

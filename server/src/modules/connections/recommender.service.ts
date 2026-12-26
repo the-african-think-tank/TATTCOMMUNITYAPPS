@@ -1,11 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Op } from 'sequelize';
 import { User } from '../iam/entities/user.entity';
 import { Connection, ConnectionStatus } from './entities/connection.entity';
 import { ProfessionalInterest } from '../interests/entities/interest.entity';
 import { UserInterest } from '../interests/entities/user-interest.entity';
-import { CommunityTier } from '../iam/enums/roles.enum';
+import { CommunityTier, SystemRole } from '../iam/enums/roles.enum';
+import { hasMinimumMembershipTier } from '../iam/utils/membership-access';
 import { RecommendationSchema } from './dto/recommendations.dto';
 import { CommunityIndustry } from '../industries/entities/industry.entity';
 
@@ -50,6 +51,14 @@ export class RecommenderService {
      * Results are sorted descending by score and capped at `limit`.
      */
     async getRecommendations(currentUser: User, limit: number = 20): Promise<RecommendationSchema[]> {
+        const isStaff = currentUser.systemRole &&
+            currentUser.systemRole !== SystemRole.COMMUNITY_MEMBER;
+        if (!isStaff && !hasMinimumMembershipTier(currentUser.communityTier, CommunityTier.UBUNTU)) {
+            throw new ForbiddenException(
+                'Member recommendations are available to Ubuntu, Imani, and Kiongozi members.',
+            );
+        }
+
         // ── 1. Load current user's full profile (interests + industry + chapter) ────
         const me = await this.userRepo.findByPk(currentUser.id, {
             attributes: [...MEMBER_PROFILE_ATTRS],

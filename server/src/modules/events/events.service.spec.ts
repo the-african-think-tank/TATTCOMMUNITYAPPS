@@ -4,7 +4,7 @@ import { ForbiddenException } from '@nestjs/common';
 import { Op } from 'sequelize';
 import { Chapter } from '../chapters/entities/chapter.entity';
 import { User } from '../iam/entities/user.entity';
-import { SystemRole } from '../iam/enums/roles.enum';
+import { CommunityTier, SystemRole } from '../iam/enums/roles.enum';
 import { MailService } from '../../common/mail/mail.service';
 import { NotificationsService } from '../notifications/services/notifications.service';
 import { BroadcastsService } from '../notifications/services/broadcasts.service';
@@ -15,7 +15,7 @@ import { EventGuest } from './entities/event-guest.entity';
 import { EventRegistration } from './entities/event-registration.entity';
 import { EventType } from './enums/event-type.enum';
 import { CreateEventDto } from './dto/create-event.dto';
-import { EventsService } from './events.service';
+import { calculateMemberEventPrice, EventsService } from './events.service';
 
 describe('EventsService', () => {
     let service: EventsService;
@@ -90,6 +90,22 @@ describe('EventsService', () => {
         isForAllMembers: false,
         locations: [{ chapterId, address: 'Online' }],
     });
+
+    it.each([
+        CommunityTier.FREE,
+        CommunityTier.UBUNTU,
+        CommunityTier.IMANI,
+        CommunityTier.KIONGOZI,
+    ])('applies the 25%% event discount to %s members', (tier) => {
+        expect(calculateMemberEventPrice(100, tier, EventType.EVENT)).toBe(75);
+    });
+
+    it.each([CommunityTier.IMANI, CommunityTier.KIONGOZI])(
+        'keeps workshops free for %s members',
+        (tier) => {
+            expect(calculateMemberEventPrice(100, tier, EventType.WORKSHOP)).toBe(0);
+        },
+    );
 
     it('allows a regional admin to create an event for an assigned chapter without user.chapterId', async () => {
         const admin = {

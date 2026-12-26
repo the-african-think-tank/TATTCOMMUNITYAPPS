@@ -10,7 +10,7 @@ import { Op, Sequelize } from 'sequelize';
 import { Connection, ConnectionStatus } from './entities/connection.entity';
 import { User } from '../iam/entities/user.entity';
 import { Chapter } from '../chapters/entities/chapter.entity';
-import { CommunityTier, ConnectionPreference } from '../iam/enums/roles.enum';
+import { CommunityTier, ConnectionPreference, SystemRole } from '../iam/enums/roles.enum';
 import { ProfessionalInterest } from '../interests/entities/interest.entity';
 import { CommunityIndustry } from '../industries/entities/industry.entity';
 import { Post } from '../feed/entities/post.entity';
@@ -18,13 +18,7 @@ import { SendConnectionRequestDto, RespondToConnectionDto } from './dto/connecti
 import { MailService } from '../../common/mail/mail.service';
 import { NotificationsService } from '../notifications/services/notifications.service';
 import { NotificationType } from '../notifications/entities/notification.entity';
-
-/** Paid tiers that can initiate connection requests */
-const PAID_TIERS: CommunityTier[] = [
-    CommunityTier.UBUNTU,
-    CommunityTier.IMANI,
-    CommunityTier.KIONGOZI,
-];
+import { hasMinimumMembershipTier } from '../iam/utils/membership-access';
 
 @Injectable()
 export class ConnectionsService {
@@ -37,9 +31,26 @@ export class ConnectionsService {
 
     // ─── GUARD: Ensure requesting user is a paid member ─────────────────────────
     private assertPaidMember(user: User) {
-        if (!PAID_TIERS.includes(user.communityTier)) {
+        if (
+            user.systemRole === SystemRole.COMMUNITY_MEMBER &&
+            !hasMinimumMembershipTier(user.communityTier, CommunityTier.UBUNTU)
+        ) {
             throw new ForbiddenException(
                 'Only paid TATT members (Ubuntu, Imani or Kiongozi tier) can send connection requests.',
+            );
+        }
+    }
+
+    private assertMemberDirectoryAccess(user?: User, profileId?: string) {
+        const isStaff = user?.systemRole && user.systemRole !== SystemRole.COMMUNITY_MEMBER;
+        const isOwnProfile = user && profileId === user.id;
+        if (
+            !user ||
+            (!isStaff && !isOwnProfile &&
+                !hasMinimumMembershipTier(user.communityTier, CommunityTier.UBUNTU))
+        ) {
+            throw new ForbiddenException(
+                'Member directory access is available to Ubuntu, Imani, and Kiongozi members. Upgrade to view member profiles.',
             );
         }
     }
@@ -307,6 +318,7 @@ export class ConnectionsService {
 
     // ─── GET ALL MEMBERS (DIRECTORY) ─────────────────────────────────────────────
     async getAllMembers(query: any, currentUser?: User) {
+        this.assertMemberDirectoryAccess(currentUser);
         const { search, chapterId, industry, page, limit } = query;
         const pageNum = Number(page) || 1;
         const limitNum = Number(limit) || 10;
@@ -433,7 +445,8 @@ export class ConnectionsService {
     }
 
     // ─── GET MEMBER PUBLIC PROFILE ────────────────────────────────────────────────
-    async getMemberProfile(memberId: string) {
+    async getMemberProfile(memberId: string, currentUser?: User) {
+        this.assertMemberDirectoryAccess(currentUser, memberId);
         try {
             const member = await this.userRepo.findByPk(memberId, {
                 attributes: [

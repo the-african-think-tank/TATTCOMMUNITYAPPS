@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import {
     Search,
     MoreHorizontal,
@@ -47,6 +47,7 @@ import Link from "next/link";
 import { useTermsModal } from "@/context/terms-context";
 
 import api from "@/services/api";
+import { hasMemberDirectoryAccess } from "@/lib/membership-access";
 import { useAuth } from "@/context/auth-context";
 import { PostCard } from "@/components/feed/post-card";
 import toast from "react-hot-toast";
@@ -189,6 +190,10 @@ export default function FeedPage() {
     const { showTerms } = useTermsModal();
     const { user } = useAuth();
     const { registerPostRef } = usePostViewTracker();
+    const canAccessMemberDirectory = hasMemberDirectoryAccess(
+        user?.communityTier,
+        Boolean(user?.systemRole && user.systemRole !== "COMMUNITY_MEMBER"),
+    );
 
     const [posts, setPosts] = useState<Post[]>([]);
     const [filter, setFilter] = useState<"ALL" | "CHAPTER" | "PREMIUM" | "BOOKMARKS">("ALL");
@@ -220,10 +225,6 @@ export default function FeedPage() {
     useEffect(() => {
         fetchFeed(1, filter, true);
     }, [filter, selectedTopic]);
-
-    useEffect(() => {
-        fetchSidebarData();
-    }, [user?.id]);
 
     // ── Real-time Feed Socket (Isolated) ──────────────────────────────────
     useEffect(() => {
@@ -278,11 +279,13 @@ export default function FeedPage() {
         }
     };
 
-    const fetchSidebarData = async () => {
+    const fetchSidebarData = useCallback(async () => {
         setIsLoadingSidebar(true);
         try {
             const [recRes, eventRes, curationRes, topicsRes] = await Promise.all([
-                api.get("/connections/recommend", { params: { limit: 3 } }),
+                canAccessMemberDirectory
+                    ? api.get("/connections/recommend", { params: { limit: 3 } })
+                    : Promise.resolve({ data: [] }),
                 api.get("/events", { params: { upcoming: "true", limit: 2 } }),
                 api.get("/feed/curation/active"),
                 api.get("/feed/topics")
@@ -296,7 +299,11 @@ export default function FeedPage() {
         } finally {
             setIsLoadingSidebar(false);
         }
-    };
+    }, [canAccessMemberDirectory]);
+
+    useEffect(() => {
+        fetchSidebarData();
+    }, [fetchSidebarData, user?.id]);
 
     const handleLike = async (postId: string) => {
         try {
@@ -319,7 +326,7 @@ export default function FeedPage() {
     const [isUpgradePromptOpen, setIsUpgradePromptOpen] = useState(false);
 
     const handleConnect = (member: any) => {
-        if (user?.communityTier === 'FREE') {
+        if (!canAccessMemberDirectory) {
             setIsUpgradePromptOpen(true);
             return;
         }
@@ -598,11 +605,17 @@ export default function FeedPage() {
                     {/* Elite Connections */}
                     <div className="bg-surface rounded-2xl border border-border p-6 shadow-sm">
                         <div className="flex items-center justify-between mb-6">
-                            <h2 className="text-sm font-black uppercase tracking-widest text-foreground">Elite Connections</h2>
+                            <h2 className="text-sm font-black uppercase tracking-widest text-foreground">
+                                {canAccessMemberDirectory ? "Elite Connections" : "Member Directory & Networking"}
+                            </h2>
                             <TrendingUp className="h-4 w-4 text-tatt-lime" />
                         </div>
                         <div className="space-y-5">
-                            {isLoadingSidebar ? (
+                            {!canAccessMemberDirectory ? (
+                                <p className="text-xs text-tatt-gray text-center py-4">
+                                    Member discovery and networking are included with Ubuntu and higher memberships.
+                                </p>
+                            ) : isLoadingSidebar ? (
                                 Array(3).fill(0).map((_, i) => (
                                     <div key={i} className="flex gap-3">
                                         <div className="size-12 bg-border rounded-full"></div>
@@ -653,9 +666,12 @@ export default function FeedPage() {
                                 <p className="text-xs text-tatt-gray text-center py-4">No recommendations yet. Complete your profile to get matched!</p>
                             )}
                         </div>
-                        <button className="w-full mt-6 py-2.5 text-[10px] font-black text-tatt-gray hover:text-foreground uppercase tracking-[0.2em] transition-all border border-border rounded-xl hover:border-tatt-lime/50">
-                            Explore Network
-                        </button>
+                        <Link
+                            href={canAccessMemberDirectory ? "/dashboard/network" : "/dashboard/upgrade"}
+                            className="w-full mt-6 py-2.5 text-[10px] font-black text-tatt-gray hover:text-foreground uppercase tracking-[0.2em] transition-all border border-border rounded-xl hover:border-tatt-lime/50 flex items-center justify-center"
+                        >
+                            {canAccessMemberDirectory ? "Explore Network" : "Upgrade to Ubuntu"}
+                        </Link>
                     </div>
 
                     {/* Upcoming Events */}

@@ -69,7 +69,7 @@ export class MembersController {
     @ApiResponse({ status: 200, description: 'Member profile.' })
     @ApiResponse({ status: 404, description: 'Member not found.' })
     @Get(':id')
-    async getProfile(@Param('id', ParseUUIDPipe) id: string) {
-        return this.connectionsService.getMemberProfile(id);
+    async getProfile(@Param('id', ParseUUIDPipe) id: string, @Request() req) {
+        return this.connectionsService.getMemberProfile(id, req.user);
     }
 }

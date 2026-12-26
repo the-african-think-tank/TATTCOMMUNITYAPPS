@@ -20,6 +20,21 @@ import { NotificationType } from '../notifications/entities/notification.entity'
 import { BroadcastsService } from '../notifications/services/broadcasts.service';
 import { BroadcastAudience } from '../notifications/entities/broadcast.entity';
 
+export function calculateMemberEventPrice(
+    basePrice: number,
+    tier: CommunityTier,
+    eventType: EventType,
+): number {
+    if (
+        [CommunityTier.IMANI, CommunityTier.KIONGOZI].includes(tier) &&
+        eventType === EventType.WORKSHOP
+    ) {
+        return 0;
+    }
+
+    return basePrice * 0.75;
+}
+
 @Injectable()
 export class EventsService {
     private readonly logger = new Logger(EventsService.name);
@@ -397,20 +412,11 @@ export class EventsService {
             return { registration: existing, message: 'You are already registered for this event.' };
         }
 
-        let amountToPay = event.basePrice || 0;
-
-        // Apply membership discounts
-        if (user.communityTier === CommunityTier.KIONGOZI) {
-            amountToPay = 0;
-        } else if (user.communityTier === CommunityTier.IMANI) {
-            if (event.type === EventType.WORKSHOP) {
-                amountToPay = 0; // Free Workshops
-            } else if (event.type === EventType.MIXER) {
-                amountToPay = amountToPay * 0.75; // 25% Discount
-            }
-        } else if (user.communityTier === CommunityTier.UBUNTU) {
-            amountToPay = amountToPay * 0.85; // 15% Discount
-        }
+        let amountToPay = calculateMemberEventPrice(
+            Number(event.basePrice || 0),
+            user.communityTier,
+            event.type,
+        );
 
         // Business registration might have extra costs or fixed price
         if (dto.isBusinessRegistration) {

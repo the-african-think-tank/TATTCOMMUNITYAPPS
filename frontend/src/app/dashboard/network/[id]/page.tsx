@@ -33,6 +33,8 @@ import MembershipCard from "@/components/molecules/MembershipCard";
 import { useAuth } from "@/context/auth-context";
 import Link from "next/link";
 import toast from "react-hot-toast";
+import { UpgradePromptCard } from "@/components/molecules/upgrade-prompt-card";
+import { hasMemberDirectoryAccess } from "@/lib/membership-access";
 
 interface MemberProfile {
     id: string;
@@ -74,7 +76,7 @@ const TIER_BADGES: Record<string, { label: string; classes: string }> = {
 export default function MemberProfilePage() {
     const params = useParams();
     const router = useRouter();
-    const { user } = useAuth();
+    const { user, isLoading: authLoading } = useAuth();
     const id = params.id as string;
 
     const [member, setMember] = useState<MemberProfile | null>(null);
@@ -87,9 +89,14 @@ export default function MemberProfilePage() {
     const [sendError, setSendError] = useState<string | null>(null);
 
     const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
+    const isOwner = user?.id === id;
+    const canAccessDirectory = hasMemberDirectoryAccess(
+        user?.communityTier,
+        Boolean(user?.systemRole && user.systemRole !== "COMMUNITY_MEMBER"),
+    );
 
     const openModal = () => {
-        if (user?.communityTier === 'FREE') {
+        if (!canAccessDirectory) {
             setIsUpgradeModalOpen(true);
             return;
         }
@@ -143,6 +150,12 @@ export default function MemberProfilePage() {
     };
 
     useEffect(() => {
+        if (authLoading || !user) return;
+        if (!canAccessDirectory && !isOwner) {
+            setLoading(false);
+            return;
+        }
+
         const fetchProfile = async () => {
             try {
                 const [profileRes, statusRes] = await Promise.all([
@@ -161,12 +174,10 @@ export default function MemberProfilePage() {
         if (id) {
             fetchProfile();
         }
-    }, [id]);
+    }, [id, user, authLoading, canAccessDirectory, isOwner]);
 
     const isStaff = user?.systemRole !== "COMMUNITY_MEMBER";
     const isProfileComplete = isStaff || user?.flags?.includes("PROFILE_COMPLETED");
-    const isOwner = user?.id === id;
-
     if (isOwner && !isProfileComplete) {
         return (
             <div className="flex h-[calc(100vh-80px)] w-full flex-col items-center justify-center bg-background p-6">
@@ -227,6 +238,22 @@ export default function MemberProfilePage() {
                         </button>
                     </div>
                 </div>
+            </div>
+        );
+    }
+
+    if (authLoading || (loading && !canAccessDirectory && !isOwner)) {
+        return (
+            <div className="flex h-[calc(100vh-80px)] w-full items-center justify-center bg-background">
+                <Loader2 className="h-12 w-12 animate-spin text-tatt-lime" />
+            </div>
+        );
+    }
+
+    if (!canAccessDirectory && !isOwner) {
+        return (
+            <div className="p-4 lg:p-8">
+                <UpgradePromptCard currentTier={user?.communityTier || "FREE"} />
             </div>
         );
     }

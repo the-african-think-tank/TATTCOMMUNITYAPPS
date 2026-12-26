@@ -26,6 +26,8 @@ import { useAuth } from "@/context/auth-context";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
+import { UpgradePromptCard } from "@/components/molecules/upgrade-prompt-card";
+import { hasMemberDirectoryAccess } from "@/lib/membership-access";
 
 interface Chapter {
     id: string;
@@ -61,7 +63,7 @@ const TIER_BADGES: Record<string, { label: string; classes: string }> = {
 };
 
 export default function NetworkPage() {
-    const { user } = useAuth();
+    const { user, isLoading: authLoading } = useAuth();
     const router = useRouter();
     const [members, setMembers] = useState<Member[]>([]);
     const [loading, setLoading] = useState(true);
@@ -100,14 +102,14 @@ export default function NetworkPage() {
         "Energy", "Agriculture", "Manufacturing", "Legal", "Arts & Entertainment"
     ];
 
-    const fetchChapters = async () => {
+    const fetchChapters = useCallback(async () => {
         try {
             const res = await api.get("/chapters");
             setChapters(res.data);
         } catch (err) {
             console.error("Failed to fetch chapters", err);
         }
-    };
+    }, []);
 
     const fetchConnectionStatuses = async (memberList: Member[]) => {
         const newStatuses: Record<string, any> = {};
@@ -121,6 +123,15 @@ export default function NetworkPage() {
     };
 
     const fetchMembers = useCallback(async (isNewSearch = false) => {
+        if (!hasMemberDirectoryAccess(
+            user?.communityTier,
+            Boolean(user?.systemRole && user.systemRole !== "COMMUNITY_MEMBER"),
+        )) {
+            setLoading(false);
+            setLoadingMore(false);
+            return;
+        }
+
         if (isNewSearch) {
             setLoading(true);
             setPage(1);
@@ -161,10 +172,19 @@ export default function NetworkPage() {
             setLoading(false);
             setLoadingMore(false);
         }
-    }, [searchTerm, selectedChapter, selectedIndustry, page, user?.id]);
+    }, [searchTerm, selectedChapter, selectedIndustry, page, user?.id, user?.communityTier, user?.systemRole]);
 
-    useEffect(() => { fetchChapters(); }, []);
-    useEffect(() => { fetchMembers(true); }, [selectedChapter, selectedIndustry]);
+    useEffect(() => {
+        if (hasMemberDirectoryAccess(
+            user?.communityTier,
+            Boolean(user?.systemRole && user.systemRole !== "COMMUNITY_MEMBER"),
+        )) {
+            fetchChapters();
+        }
+    }, [fetchChapters, user?.communityTier, user?.systemRole]);
+    useEffect(() => {
+        fetchMembers(true);
+    }, [selectedChapter, selectedIndustry, user?.id, user?.communityTier, user?.systemRole]);
     useEffect(() => { if (page > 1) fetchMembers(); }, [page]);
 
     const handleSearch = (e: React.FormEvent) => {
@@ -192,7 +212,10 @@ export default function NetworkPage() {
     // ── Modal ────────────────────────────────────────────────────
     const openModal = (member: Member) => {
         // Free members cannot connect — show upgrade prompt instead
-        if (!user?.communityTier || user.communityTier === "FREE") {
+        if (!hasMemberDirectoryAccess(
+            user?.communityTier,
+            Boolean(user?.systemRole && user.systemRole !== "COMMUNITY_MEMBER"),
+        )) {
             setUpgradePromptOpen(true);
             return;
         }
@@ -231,6 +254,27 @@ export default function NetworkPage() {
             setSending(false);
         }
     };
+
+    const canAccessDirectory = hasMemberDirectoryAccess(
+        user?.communityTier,
+        Boolean(user?.systemRole && user.systemRole !== "COMMUNITY_MEMBER"),
+    );
+
+    if (authLoading) {
+        return (
+            <div className="flex min-h-[50vh] items-center justify-center">
+                <Loader2 className="h-10 w-10 animate-spin text-tatt-lime" />
+            </div>
+        );
+    }
+
+    if (!canAccessDirectory) {
+        return (
+            <div className="p-4 lg:p-8">
+                <UpgradePromptCard currentTier={user?.communityTier || "FREE"} />
+            </div>
+        );
+    }
 
     return (
         <>

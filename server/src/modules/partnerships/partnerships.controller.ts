@@ -14,6 +14,7 @@ import { JwtAuthGuard } from '../iam/auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { SystemRole } from '../iam/enums/roles.enum';
+import { hasPartnershipTierAccess } from '../iam/utils/membership-access';
 
 @ApiTags('Promotions & Partnerships')
 @ApiBearerAuth()
@@ -21,6 +22,27 @@ import { SystemRole } from '../iam/enums/roles.enum';
 @Controller('partnerships')
 export class PartnershipController {
     constructor(private readonly partnershipService: PartnershipService) { }
+
+    private toMemberPartnershipResponse(partnership: any, user: any) {
+        const data = partnership.toJSON();
+        const tier = String(user.communityTier || 'FREE').toUpperCase();
+        const isStaff = user.systemRole && user.systemRole !== SystemRole.COMMUNITY_MEMBER;
+        const isLocked = !isStaff &&
+            !hasPartnershipTierAccess(tier, data.tierAccess);
+
+        if (!isLocked) {
+            return { ...data, isLocked: false };
+        }
+
+        const visiblePartnership = { ...data };
+        delete visiblePartnership.redemptionLink;
+        delete visiblePartnership.redemptionInstructions;
+        delete visiblePartnership.contactName;
+        delete visiblePartnership.contactPosition;
+        delete visiblePartnership.email;
+        delete visiblePartnership.phone;
+        return { ...visiblePartnership, isLocked: true };
+    }
 
     // ──────────────────────────────────────────────────────────────────────────
     // POST /partnerships
@@ -171,14 +193,9 @@ export class PartnershipController {
     async getMyBenefits(@Request() req: any) {
         const user = req.user;
         const partnerships = await this.partnershipService.findAll({});
-
-        return partnerships.map(p => {
-            const isAvailable = p.tierAccess.includes(user.communityTier || 'FREE');
-            return {
-                ...p.toJSON(),
-                isLocked: !isAvailable,
-            };
-        });
+        return partnerships.map(partnership =>
+            this.toMemberPartnershipResponse(partnership, user),
+        );
     }
 
     // ──────────────────────────────────────────────────────────────────────────
@@ -269,11 +286,9 @@ export class PartnershipController {
         if (user.systemRole === 'COMMUNITY_MEMBER') {
             const userTier = user.communityTier || 'FREE';
             const tierQuota = (partnership as any).tierQuotas?.[userTier] ?? 0;
-
             return {
-                ...(partnership as any).toJSON(),
+                ...this.toMemberPartnershipResponse(partnership, user),
                 currentTierQuota: tierQuota,
-                isLocked: !(partnership as any).tierAccess.includes(userTier),
             };
         }
 

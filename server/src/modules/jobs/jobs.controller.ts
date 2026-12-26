@@ -1,13 +1,24 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards, Request, BadRequestException } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, Query, UseGuards, Request, ForbiddenException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth, ApiResponse, ApiQuery } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../iam/auth/guards/jwt-auth.guard';
 import { JobsService } from './jobs.service';
 import { ApplyJobDto, CreateJobDto, FlagJobDto } from './dto/jobs.dto';
+import { CommunityTier, SystemRole } from '../iam/enums/roles.enum';
+import { hasMinimumMembershipTier } from '../iam/utils/membership-access';
 
 @ApiTags('Jobs / Opportunities')
 @Controller('jobs')
 export class JobsController {
     constructor(private readonly jobsService: JobsService) {}
+
+    private assertJobBoardAccess(user: any) {
+        const isStaff = user?.systemRole && user.systemRole !== SystemRole.COMMUNITY_MEMBER;
+        if (!isStaff && !hasMinimumMembershipTier(user?.communityTier, CommunityTier.UBUNTU)) {
+            throw new ForbiddenException(
+                'Job board access is available to Ubuntu, Imani, and Kiongozi members. Upgrade to view opportunities.',
+            );
+        }
+    }
 
     @Get()
     @UseGuards(JwtAuthGuard)
@@ -21,6 +32,7 @@ export class JobsController {
     @ApiQuery({ name: 'page', required: false, type: Number })
     @ApiQuery({ name: 'limit', required: false, type: Number })
     async getListings(
+        @Request() req: any,
         @Query('category') category?: string,
         @Query('type') type?: string,
         @Query('location') location?: string,
@@ -29,6 +41,7 @@ export class JobsController {
         @Query('page') page?: string,
         @Query('limit') limit?: string,
     ) {
+        this.assertJobBoardAccess(req.user);
         return this.jobsService.getListings({
             category, type, location, datePosted, search,
             page: page ? parseInt(page, 10) : 1,
@@ -41,8 +54,9 @@ export class JobsController {
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Kiongozi members only: Create a new job listing' })
     async create(@Body() dto: CreateJobDto, @Request() req: any) {
-        if (req.user.communityTier !== 'KIONGOZI') {
-            throw new BadRequestException('Job posting is only available for Kiongozi members.');
+        const isStaff = req.user.systemRole && req.user.systemRole !== SystemRole.COMMUNITY_MEMBER;
+        if (!isStaff && req.user.communityTier !== CommunityTier.KIONGOZI) {
+            throw new ForbiddenException('Job posting is only available for Kiongozi members.');
         }
         return this.jobsService.createMemberListing(req.user.id, dto);
     }
@@ -51,7 +65,8 @@ export class JobsController {
     @UseGuards(JwtAuthGuard)
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Market insights for sidebar' })
-    async getInsights() {
+    async getInsights(@Request() req: any) {
+        this.assertJobBoardAccess(req.user);
         return this.jobsService.getMarketInsights();
     }
 
@@ -60,6 +75,7 @@ export class JobsController {
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Get saved job listings' })
     async getSaved(@Request() req: any) {
+        this.assertJobBoardAccess(req.user);
         return this.jobsService.getSavedListings(req.user.id);
     }
 
@@ -68,6 +84,7 @@ export class JobsController {
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Get saved job IDs only' })
     async getSavedIds(@Request() req: any) {
+        this.assertJobBoardAccess(req.user);
         return this.jobsService.getSavedJobIds(req.user.id);
     }
 
@@ -76,6 +93,7 @@ export class JobsController {
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Get applied job IDs only' })
     async getAppliedIds(@Request() req: any) {
+        this.assertJobBoardAccess(req.user);
         return this.jobsService.getAppliedJobIds(req.user.id);
     }
 
@@ -84,6 +102,7 @@ export class JobsController {
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Get user job alerts' })
     async getAlerts(@Request() req: any) {
+        this.assertJobBoardAccess(req.user);
         return this.jobsService.getJobAlerts(req.user.id);
     }
 
@@ -92,6 +111,7 @@ export class JobsController {
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Create new job alert' })
     async createAlert(@Body() dto: { keyword: string; category?: string }, @Request() req: any) {
+        this.assertJobBoardAccess(req.user);
         return this.jobsService.createJobAlert(req.user.id, dto);
     }
 
@@ -100,6 +120,7 @@ export class JobsController {
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Delete a job alert' })
     async deleteAlert(@Param('alertId') alertId: string, @Request() req: any) {
+        this.assertJobBoardAccess(req.user);
         return this.jobsService.deleteJobAlert(req.user.id, alertId);
     }
 
@@ -107,7 +128,8 @@ export class JobsController {
     @UseGuards(JwtAuthGuard)
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Get a single job by ID' })
-    async getOne(@Param('id') id: string) {
+    async getOne(@Param('id') id: string, @Request() req: any) {
+        this.assertJobBoardAccess(req.user);
         return this.jobsService.getListingById(id);
     }
 
@@ -116,6 +138,7 @@ export class JobsController {
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Submit job application' })
     async apply(@Param('id') id: string, @Body() dto: ApplyJobDto, @Request() req: any) {
+        this.assertJobBoardAccess(req.user);
         return this.jobsService.apply(req.user.id, id, dto);
     }
 
@@ -124,6 +147,7 @@ export class JobsController {
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Toggle save job' })
     async toggleSave(@Param('id') id: string, @Request() req: any) {
+        this.assertJobBoardAccess(req.user);
         return this.jobsService.toggleSaved(req.user.id, id);
     }
 
@@ -132,6 +156,7 @@ export class JobsController {
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Remove job from saved' })
     async unsave(@Param('id') id: string, @Request() req: any) {
+        this.assertJobBoardAccess(req.user);
         await this.jobsService.toggleSaved(req.user.id, id);
         return { message: 'Removed from saved roles.' };
     }
@@ -141,6 +166,7 @@ export class JobsController {
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Community: submit an employer Greenhouse career link' })
     async submitSource(@Body('url') url: string, @Request() req: any) {
+        this.assertJobBoardAccess(req.user);
         return this.jobsService.submitCommunitySource(url, req.user.id);
     }
 }

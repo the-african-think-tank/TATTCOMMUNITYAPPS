@@ -300,9 +300,8 @@ export class ConnectionsController {
             '- 2 shared interests only → **50 pts**\n\n' +
             'Results are sorted descending by score. ' +
             'Already-connected and pending-request members are excluded automatically.\n\n' +
-            '**Membership:** All members (including Free tier) receive recommendations. ' +
-            'The `canConnect` flag on each result indicates whether the current user ' +
-            'is allowed to submit a connection request (paid tiers only).',
+            '**Membership:** Ubuntu, Imani, and Kiongozi members can receive recommendations. ' +
+            'Free-tier members must upgrade to access member discovery and networking.',
     })
     @ApiQuery({
         name: 'limit',
