@@ -24,6 +24,7 @@ import { useAuth } from "@/context/auth-context";
 import { toast } from "react-hot-toast";
 import dayjs, { formatLocalTime } from "@/lib/dayjs";
 import { useRouter } from "next/navigation";
+import { hasEventTierAccess } from "@/lib/membership-access";
 
 interface Event {
     id: string;
@@ -190,7 +191,7 @@ export default function EventsPage() {
                                                 <Lock className="size-3" /> Restricted Node
                                             </span>
                                         )}
-                                        {!event.isForAllMembers && event.targetMembershipTiers && !event.targetMembershipTiers.includes(user?.communityTier || "") && (
+                                        {!event.isForAllMembers && !hasEventTierAccess(user?.communityTier, event.targetMembershipTiers) && (
                                             <div className="bg-red-500 text-white px-2.5 py-1 rounded-lg text-[9px] font-black flex items-center gap-1.5 uppercase tracking-widest shadow-lg">
                                                 <Lock className="size-3" /> Tier Locked
                                             </div>

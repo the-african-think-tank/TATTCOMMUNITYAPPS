@@ -854,7 +854,7 @@ export default function AdminEventsPage() {
 
                             {!form.isForAllMembers && (
                                 <div className="space-y-2">
-                                    <label className="text-sm font-bold">Target Tiers (Select at least one)</label>
+                                    <label className="text-sm font-bold">Minimum Target Tiers (selected tier and higher qualify)</label>
                                     <div className="flex flex-wrap gap-2">
                                         {["FREE", "UBUNTU", "IMANI", "KIONGOZI"].map(tier => (
                                             <button

@@ -19,6 +19,7 @@ import { SystemSettingsService } from '../system-settings/system-settings.servic
 import { NotificationType } from '../notifications/entities/notification.entity';
 import { BroadcastsService } from '../notifications/services/broadcasts.service';
 import { BroadcastAudience } from '../notifications/entities/broadcast.entity';
+import { hasEventTierAccess } from '../iam/utils/membership-access';
 
 export function calculateMemberEventPrice(
     basePrice: number,
@@ -400,7 +401,7 @@ export class EventsService {
         }
 
         if (!event.isForAllMembers) {
-            if (!event.targetMembershipTiers?.includes(user.communityTier)) {
+            if (!hasEventTierAccess(user.communityTier, event.targetMembershipTiers)) {
                 throw new ForbiddenException('This event is restricted to specific membership classes.');
             }
         }

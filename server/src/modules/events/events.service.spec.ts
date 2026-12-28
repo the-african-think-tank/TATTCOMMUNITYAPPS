@@ -36,11 +36,15 @@ describe('EventsService', () => {
     const eventModel = {
         create: jest.fn(),
         findAll: jest.fn(),
+        findByPk: jest.fn(),
         sequelize: { literal: (sql: string) => sql },
     };
     const eventChapterModel = { create: jest.fn(), findAll: jest.fn() };
     const eventGuestModel = { create: jest.fn() };
-    const eventRegistrationModel = {};
+    const eventRegistrationModel = {
+        findOne: jest.fn(),
+        create: jest.fn(),
+    };
     const userModel = {};
     const broadcastsService = { createSystemBroadcast: jest.fn() };
 
@@ -51,12 +55,15 @@ describe('EventsService', () => {
         chapterFindOne = jest.spyOn(Chapter, 'findOne').mockResolvedValue({ id: 'global-chapter-id' } as Chapter);
         eventModel.create.mockResolvedValue(event);
         eventModel.findAll.mockResolvedValue([]);
+        eventModel.findByPk.mockReset();
         eventChapterModel.create.mockResolvedValue({});
         eventChapterModel.findAll.mockResolvedValue([
             { eventId: 'local-event' },
             { eventId: 'global-event' },
         ]);
         broadcastsService.createSystemBroadcast.mockResolvedValue({});
+        eventRegistrationModel.findOne.mockResolvedValue(null);
+        eventRegistrationModel.create.mockResolvedValue({ status: 'COMPLETED' });
 
         module = await Test.createTestingModule({
             providers: [
@@ -141,6 +148,50 @@ describe('EventsService', () => {
             .rejects.toBeInstanceOf(ForbiddenException);
 
         expect(eventModel.create).not.toHaveBeenCalled();
+    });
+
+    it.each([CommunityTier.UBUNTU, CommunityTier.IMANI, CommunityTier.KIONGOZI])(
+        'allows %s members to register for events targeting FREE members',
+        async (tier) => {
+            const freeEvent = {
+                ...event,
+                dateTime: new Date(Date.now() + 24 * 60 * 60 * 1000),
+                isArchived: false,
+                isForAllMembers: false,
+                targetMembershipTiers: [CommunityTier.FREE],
+                basePrice: 0,
+            };
+            eventModel.findByPk.mockResolvedValue(freeEvent);
+
+            const result = await service.register(
+                { id: 'member-1', communityTier: tier } as User,
+                freeEvent.id,
+                {} as never,
+            );
+
+            expect(result.registration).toEqual({ status: 'COMPLETED' });
+            expect(eventRegistrationModel.create).toHaveBeenCalled();
+        },
+    );
+
+    it('still prevents FREE members from registering for events requiring Ubuntu or higher', async () => {
+        const paidEvent = {
+            ...event,
+            dateTime: new Date(Date.now() + 24 * 60 * 60 * 1000),
+            isArchived: false,
+            isForAllMembers: false,
+            targetMembershipTiers: [CommunityTier.UBUNTU],
+            basePrice: 0,
+        };
+        eventModel.findByPk.mockResolvedValue(paidEvent);
+
+        await expect(service.register(
+            { id: 'member-1', communityTier: CommunityTier.FREE } as User,
+            paidEvent.id,
+            {} as never,
+        )).rejects.toBeInstanceOf(ForbiddenException);
+
+        expect(eventRegistrationModel.create).not.toHaveBeenCalled();
     });
 
     it('includes Global Chapter events when a member requests their own chapter events', async () => {

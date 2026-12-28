@@ -9,10 +9,18 @@ const TIER_RANK: Record<MembershipTier, number> = {
 
 export function hasTierAccess(
   currentTier: string | null | undefined,
-  minimumTier: MembershipTier,
+  minimumTier: string,
 ): boolean {
   const currentRank = TIER_RANK[(currentTier || "FREE").toUpperCase() as MembershipTier];
-  return currentRank !== undefined && currentRank >= TIER_RANK[minimumTier];
+  const minimumRank = TIER_RANK[minimumTier.toUpperCase() as MembershipTier];
+  return currentRank !== undefined && minimumRank !== undefined && currentRank >= minimumRank;
+}
+
+export function hasEventTierAccess(
+  currentTier: string | null | undefined,
+  targetTiers: readonly string[] | null | undefined,
+): boolean {
+  return Boolean(targetTiers?.some((minimumTier) => hasTierAccess(currentTier, minimumTier)));
 }
 
 export function hasMemberDirectoryAccess(

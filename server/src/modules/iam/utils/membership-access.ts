@@ -16,6 +16,14 @@ export function hasMinimumMembershipTier(
     return currentRank !== undefined && currentRank >= TIER_RANK[minimumTier];
 }
 
+export function hasEventTierAccess(
+    currentTier: CommunityTier | string | null | undefined,
+    targetTiers: CommunityTier[] | null | undefined,
+): boolean {
+    return Array.isArray(targetTiers) &&
+        targetTiers.some((minimumTier) => hasMinimumMembershipTier(currentTier, minimumTier));
+}
+
 export function hasPartnershipTierAccess(
     currentTier: CommunityTier | string | null | undefined,
     allowedTiers: string[] | null | undefined,

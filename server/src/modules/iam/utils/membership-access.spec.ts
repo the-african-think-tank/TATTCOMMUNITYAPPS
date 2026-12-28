@@ -1,5 +1,5 @@
 import { CommunityTier } from '../enums/roles.enum';
-import { hasMinimumMembershipTier, hasPartnershipTierAccess } from './membership-access';
+import { hasEventTierAccess, hasMinimumMembershipTier, hasPartnershipTierAccess } from './membership-access';
 
 describe('membership access rules', () => {
     it.each([
@@ -42,5 +42,14 @@ describe('membership access rules', () => {
         expect(hasPartnershipTierAccess(CommunityTier.UBUNTU, ['IMANI', 'KIONGOZI'])).toBe(false);
         expect(hasPartnershipTierAccess(CommunityTier.KIONGOZI, ['UBUNTU'])).toBe(true);
         expect(hasPartnershipTierAccess(CommunityTier.IMANI, ['UBUNTU'])).toBe(true);
+    });
+
+    it('treats event target tiers as minimum tiers inherited by higher memberships', () => {
+        expect(hasEventTierAccess(CommunityTier.FREE, [CommunityTier.FREE])).toBe(true);
+        expect(hasEventTierAccess(CommunityTier.KIONGOZI, [CommunityTier.FREE])).toBe(true);
+        expect(hasEventTierAccess(CommunityTier.IMANI, [CommunityTier.UBUNTU])).toBe(true);
+        expect(hasEventTierAccess(CommunityTier.FREE, [CommunityTier.UBUNTU])).toBe(false);
+        expect(hasEventTierAccess(CommunityTier.UBUNTU, [CommunityTier.KIONGOZI])).toBe(false);
+        expect(hasEventTierAccess(CommunityTier.KIONGOZI, [])).toBe(false);
     });
 });

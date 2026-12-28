@@ -23,6 +23,7 @@ import {
 import dayjs, { formatLocalTimeString } from "@/lib/dayjs";
 import type { EventItem } from "@/types/events";
 import { analytics } from "@/lib/analytics";
+import { hasEventTierAccess } from "@/lib/membership-access";
 
 
 function formatDate(dateTime: string) {
@@ -170,7 +171,7 @@ export default function EventDetailPage() {
     const price = calculatePrice();
     const isPast = event?.dateTime ? dayjs(event.dateTime).isBefore(dayjs()) : false;
     const isConcluded = Boolean(event?.isArchived || isPast);
-    const isEligible = event.isForAllMembers || (event.targetMembershipTiers && event.targetMembershipTiers.includes(user?.communityTier || ""));
+    const isEligible = event.isForAllMembers || hasEventTierAccess(user?.communityTier, event.targetMembershipTiers);
     const isAlreadyRegistered = registrationDone || (!!user && attendees.some(reg => reg.userId === user.id || reg.user?.id === user.id));
 
     return (
@@ -349,7 +350,7 @@ export default function EventDetailPage() {
                                                 <Lock className="size-10 text-red-500 mx-auto" />
                                                 <h3 className="text-sm font-black uppercase tracking-widest text-red-500">Tier Restriction</h3>
                                                 <p className="text-xs font-medium text-tatt-gray italic">
-                                                    This gathering is exclusive to {event.targetMembershipTiers?.join(", ")} members. Upgrade your tier to gain access.
+                                                    This gathering requires {event.targetMembershipTiers?.join(", ") || "an eligible"} membership tier or higher. Upgrade your tier to gain access.
                                                 </p>
                                                 <Link 
                                                     href="/dashboard/upgrade"
