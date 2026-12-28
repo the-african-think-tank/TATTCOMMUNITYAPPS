@@ -29,7 +29,7 @@ export function VolunteerFeatures() {
       className="py-6 sm:py-10 md:py-16 bg-tatt-gray/5"
       aria-label="Volunteer benefits"
     >
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 md:gap-8 max-w-6xl mx-auto w-full">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-8 md:gap-12 mx-auto w-full items-start justify-start">
         {features.map(({ icon: Icon, title, description }) => (
           <div
             key={title}
