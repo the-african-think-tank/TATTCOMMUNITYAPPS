@@ -5,9 +5,11 @@ import { ConnectionsService } from './connections.service';
 describe('ConnectionsService member directory access', () => {
     const userRepo = { findAndCountAll: jest.fn(), findByPk: jest.fn() };
     const connectionRepo = { count: jest.fn() };
+    const businessPartnerRepo = { findOne: jest.fn() };
     const service = new ConnectionsService(
         connectionRepo as never,
         userRepo as never,
+        businessPartnerRepo as never,
         {} as never,
         {} as never,
     );
@@ -16,6 +18,7 @@ describe('ConnectionsService member directory access', () => {
         jest.clearAllMocks();
         userRepo.findAndCountAll.mockResolvedValue({ rows: [], count: 0 });
         connectionRepo.count.mockResolvedValue(0);
+        businessPartnerRepo.findOne.mockResolvedValue(null);
     });
 
     it('blocks free members from listing the directory', async () => {
@@ -43,7 +46,32 @@ describe('ConnectionsService member directory access', () => {
             toJSON: () => ({ id: 'free-member' }),
         });
         await expect(service.getMemberProfile('free-member', freeMember))
-            .resolves.toEqual({ id: 'free-member', connectionCount: 0 });
+            .resolves.toEqual({ id: 'free-member', connectionCount: 0, businessId: null });
+    });
+
+    it('includes the approved business directory id on a member profile', async () => {
+        const paidMember = {
+            id: 'ubuntu-member',
+            communityTier: CommunityTier.UBUNTU,
+            systemRole: SystemRole.COMMUNITY_MEMBER,
+        } as never;
+        userRepo.findByPk.mockResolvedValue({
+            id: 'kiongozi-member',
+            isActive: true,
+            toJSON: () => ({ id: 'kiongozi-member', communityTier: CommunityTier.KIONGOZI }),
+        });
+        businessPartnerRepo.findOne.mockResolvedValue({ id: 'business-123' });
+
+        await expect(service.getMemberProfile('kiongozi-member', paidMember)).resolves.toEqual({
+            id: 'kiongozi-member',
+            communityTier: CommunityTier.KIONGOZI,
+            connectionCount: 0,
+            businessId: 'business-123',
+        });
+        expect(businessPartnerRepo.findOne).toHaveBeenCalledWith({
+            where: { submittedById: 'kiongozi-member', status: 'APPROVED' },
+            attributes: ['id'],
+        });
     });
 
     it.each([CommunityTier.UBUNTU, CommunityTier.IMANI, CommunityTier.KIONGOZI])(
