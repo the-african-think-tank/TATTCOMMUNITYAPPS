@@ -31,8 +31,10 @@ interface Event {
     title: string;
     description: string;
     dateTime: string;
-    type: "EVENT" | "MIXER" | "WORKSHOP";
+    type: "EVENT" | "MIXER" | "WORKSHOP" | "PARTNER_EVENT";
     imageUrl?: string;
+    endDateTime?: string | null;
+    externalEventUrl?: string | null;
     isForAllMembers: boolean;
     basePrice: number;
     targetMembershipTiers?: string[];
@@ -122,7 +124,7 @@ export default function EventsPage() {
 
             {/* Filters */}
             <div className="flex flex-wrap gap-3 mb-8">
-                {["ALL", "MY_CHAPTER", "MIXER", "WORKSHOP", "EVENT"].map(f => (
+                {["ALL", "MY_CHAPTER", "MIXER", "WORKSHOP", "EVENT", "PARTNER_EVENT"].map(f => (
                     <button
                         key={f}
                         onClick={() => setFilter(f)}
@@ -131,7 +133,7 @@ export default function EventsPage() {
                             : "bg-surface text-tatt-gray border-border hover:border-tatt-lime/50"
                             }`}
                     >
-                        {f === "MY_CHAPTER" && isGlobalMember ? "My Chapter (Global)" : f.replace("_", " ")}
+                        {f === "MY_CHAPTER" && isGlobalMember ? "My Chapter (Global)" : f === "PARTNER_EVENT" ? "Partner Events" : f.replace("_", " ")}
                     </button>
                 ))}
             </div>
@@ -162,7 +164,7 @@ export default function EventsPage() {
                         const price = calculatePrice(event);
                         const isFree = price === 0;
                         const hasDiscount = price < event.basePrice;
-                        const isPast = dayjs(event.dateTime).isBefore(dayjs());
+                        const isPast = dayjs(event.endDateTime || event.dateTime).isBefore(dayjs());
 
                         return (
                             <div 
@@ -184,7 +186,7 @@ export default function EventsPage() {
                                             event.type === 'WORKSHOP' ? 'bg-blue-500 text-white' :
                                                 'bg-purple-500 text-white'
                                             }`}>
-                                            {event.type}
+                                            {event.type === "PARTNER_EVENT" ? "PARTNER EVENT" : event.type}
                                         </span>
                                         {!event.isForAllMembers && (
                                             <span className="bg-black/60 backdrop-blur-md text-amber-500 px-2.5 py-1 rounded-lg text-[9px] font-black flex items-center gap-1.5 border border-amber-500/30 uppercase tracking-widest">
@@ -217,7 +219,10 @@ export default function EventsPage() {
                                         <div className="space-y-2 mb-6">
                                             <div className="flex items-center gap-2 text-xs font-medium text-tatt-gray">
                                                 <Clock className="size-3.5 text-tatt-lime" />
-                                                <span>{formatLocalTime(event.dateTime)}</span>
+                                                <span>
+                                                    {formatLocalTime(event.dateTime)}
+                                                    {event.endDateTime && ` – ${formatLocalTime(event.endDateTime)}`}
+                                                </span>
                                             </div>
                                             <div className="flex items-center gap-2 text-xs font-medium text-tatt-gray">
                                                 <MapPin className="size-3.5 text-tatt-lime" />

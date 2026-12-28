@@ -44,6 +44,7 @@ function typeLabel(type: string): string {
         case "WORKSHOP": return "Regional Workshop";
         case "MIXER": return "Community Mixer";
         case "EVENT": return "Strategy Intensive";
+        case "PARTNER_EVENT": return "Partner Event";
         default: return type;
     }
 }
@@ -169,7 +170,9 @@ export default function EventDetailPage() {
     };
 
     const price = calculatePrice();
-    const isPast = event?.dateTime ? dayjs(event.dateTime).isBefore(dayjs()) : false;
+    const isPast = event?.dateTime
+        ? dayjs(event.endDateTime || event.dateTime).isBefore(dayjs())
+        : false;
     const isConcluded = Boolean(event?.isArchived || isPast);
     const isEligible = event.isForAllMembers || hasEventTierAccess(user?.communityTier, event.targetMembershipTiers);
     const isAlreadyRegistered = registrationDone || (!!user && attendees.some(reg => reg.userId === user.id || reg.user?.id === user.id));
@@ -239,7 +242,10 @@ export default function EventDetailPage() {
                                 </div>
                                 <div className="flex items-center gap-3">
                                     <Clock className="h-5 w-5 text-tatt-lime shrink-0" />
-                                    <span>{formatTime(event.dateTime)}</span>
+                                    <span>
+                                        {formatTime(event.dateTime)}
+                                        {event.endDateTime && ` – ${formatTime(event.endDateTime)}`}
+                                    </span>
                                 </div>
                                 <div className="flex items-center gap-3 sm:col-span-2">
                                     {isVirtual ? (
@@ -373,6 +379,16 @@ export default function EventDetailPage() {
                                                         <p className="text-[10px] font-black text-tatt-lime uppercase tracking-widest mt-2 bg-tatt-lime/10 px-3 py-1 rounded-full border border-tatt-lime/20">
                                                             {Math.round((1 - price/event.basePrice) * 100)}% Member Discount Applied
                                                         </p>
+                                                    )}
+                                                    {isEligible && event.externalEventUrl && !isConcluded && (
+                                                        <a
+                                                            href={event.externalEventUrl}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="mt-4 flex items-center justify-center gap-2 w-full py-3 border border-tatt-lime text-tatt-lime font-bold rounded-lg hover:bg-tatt-lime/10"
+                                                        >
+                                                            Visit Partner Event <ExternalLink className="h-4 w-4" />
+                                                        </a>
                                                     )}
                                                 </div>
 

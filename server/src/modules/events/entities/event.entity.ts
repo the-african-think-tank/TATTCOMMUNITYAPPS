@@ -39,6 +39,12 @@ export class Event extends Model<Event> {
     dateTime: Date;
 
     @Column({
+        type: DataType.DATE,
+        allowNull: true,
+    })
+    endDateTime?: Date | null;
+
+    @Column({
         type: DataType.ENUM(...Object.values(EventType)),
         allowNull: false,
     })
@@ -49,6 +55,12 @@ export class Event extends Model<Event> {
         allowNull: true,
     })
     imageUrl?: string;
+
+    @Column({
+        type: DataType.STRING(2048),
+        allowNull: true,
+    })
+    externalEventUrl?: string | null;
 
     @Column({
         type: DataType.STRING,

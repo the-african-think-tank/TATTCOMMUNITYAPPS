@@ -57,6 +57,12 @@ export class EventsService {
         return this.settingsService.getStripeInstance();
     }
 
+    private validateEventTimeRange(dto: CreateEventDto) {
+        if (dto.endDateTime && new Date(dto.endDateTime) <= new Date(dto.dateTime)) {
+            throw new BadRequestException('Event end date and time must be after the start date and time.');
+        }
+    }
+
     /**
      * Automated Cron Job: Runs every hour to archive events that started more than 7 days ago.
      */
@@ -90,6 +96,7 @@ export class EventsService {
         if (!allowedRoles.includes(admin.systemRole) && !admin.flags?.includes(AccountFlags.CAN_ACCESS_EVENTS)) {
             throw new ForbiddenException('Only Org admins, content admins, and regional admins can create events.');
         }
+        this.validateEventTimeRange(dto);
 
         if (admin.systemRole === SystemRole.REGIONAL_ADMIN) {
             const chapterConditions: WhereOptions[] = [
@@ -129,9 +136,11 @@ export class EventsService {
             title: dto.title,
             description: dto.description,
             dateTime: new Date(dto.dateTime),
+            endDateTime: dto.endDateTime ? new Date(dto.endDateTime) : null,
             timezone: dto.timezone || 'America/Los_Angeles',
             type: dto.type,
             imageUrl: dto.imageUrl,
+            externalEventUrl: dto.externalEventUrl || null,
             isForAllMembers: dto.isForAllMembers,
             targetMembershipTiers: dto.targetMembershipTiers,
             basePrice: dto.basePrice || 0,
@@ -165,6 +174,7 @@ export class EventsService {
         if (!allowedRoles.includes(admin.systemRole) && !admin.flags?.includes(AccountFlags.CAN_ACCESS_EVENTS)) {
             throw new ForbiddenException('Only Org admins, content admins, and regional admins can update events.');
         }
+        this.validateEventTimeRange(dto);
 
         const event = await this.eventRepo.findByPk(id, {
             include: [{ model: EventChapter, as: 'locations' }],
@@ -190,9 +200,15 @@ export class EventsService {
             title: dto.title,
             description: dto.description,
             dateTime: new Date(dto.dateTime),
+            ...(dto.endDateTime !== undefined && {
+                endDateTime: dto.endDateTime ? new Date(dto.endDateTime) : null,
+            }),
             timezone: dto.timezone || 'America/Los_Angeles',
             type: dto.type,
             imageUrl: dto.imageUrl,
+            ...(dto.externalEventUrl !== undefined && {
+                externalEventUrl: dto.externalEventUrl || null,
+            }),
             isForAllMembers: dto.isForAllMembers,
             targetMembershipTiers: dto.targetMembershipTiers,
             basePrice: dto.basePrice || 0,
@@ -285,7 +301,11 @@ export class EventsService {
     async getEvents(viewer: User, upcoming?: boolean, limit?: number, chapterId?: string, archived?: string) {
         const where: any = {};
         if (upcoming) {
-            where.dateTime = { [Op.gt]: new Date() };
+            const now = new Date();
+            where[Op.or] = [
+                { endDateTime: { [Op.gt]: now } },
+                { endDateTime: null, dateTime: { [Op.gt]: now } },
+            ];
         }
 
         const isOrgAdmin = viewer?.systemRole && [SystemRole.SUPERADMIN, SystemRole.ADMIN, SystemRole.CONTENT_ADMIN].includes(viewer.systemRole as SystemRole);
@@ -396,7 +416,8 @@ export class EventsService {
     async register(user: User, eventId: string, dto: RegisterEventDto) {
         const event = await this.getEvent(eventId);
 
-        if (event.isArchived || new Date(event.dateTime) < new Date()) {
+        const eventEndTime = event.endDateTime || event.dateTime;
+        if (event.isArchived || new Date(eventEndTime) < new Date()) {
             throw new BadRequestException('This event has already taken place and is closed for registration.');
         }
 

@@ -41,6 +41,8 @@ export default function EventDetailPage() {
         title: "",
         description: "",
         dateTime: "",
+        endDateTime: "",
+        externalEventUrl: "",
         timezone: "America/Los_Angeles",
         type: "EVENT",
         basePrice: 0,
@@ -83,6 +85,8 @@ export default function EventDetailPage() {
             title: event?.title || "",
             description: event?.description || "",
             dateTime: event?.dateTime ? toNativeDateTimeInput(event.dateTime, normTz) : "",
+            endDateTime: event?.endDateTime ? toNativeDateTimeInput(event.endDateTime, normTz) : "",
+            externalEventUrl: event?.externalEventUrl || "",
             timezone: normTz,
             type: event?.type || "EVENT",
             basePrice: event?.basePrice || 0,
@@ -99,6 +103,8 @@ export default function EventDetailPage() {
             const payload = {
                 ...form,
                 dateTime: toUtcIso(form.dateTime, form.timezone),
+                endDateTime: form.endDateTime ? toUtcIso(form.endDateTime, form.timezone) : null,
+                externalEventUrl: form.externalEventUrl || null,
             };
             const { data } = await api.patch(`/events/${id}`, payload);
             toast.success("Event updated successfully!");
@@ -172,7 +178,7 @@ export default function EventDetailPage() {
                     <div className="relative z-10 space-y-6">
                         <div className="flex flex-wrap items-center gap-3">
                             <span className="px-4 py-1.5 bg-tatt-lime text-tatt-black text-[10px] font-black uppercase tracking-[0.2em] rounded-full shadow-lg shadow-tatt-lime/20">
-                                Event Type: {event.type}
+                                Event Type: {event.type === "PARTNER_EVENT" ? "Partner Event" : event.type}
                             </span>
                             {isChapterEvent ? (
                                 <span className="px-4 py-1.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-[10px] font-black uppercase tracking-[0.2em] rounded-full flex items-center gap-1.5">
@@ -196,7 +202,10 @@ export default function EventDetailPage() {
                                 </div>
                                 <div className="flex flex-col">
                                     <span className="text-[10px] font-black text-tatt-gray uppercase tracking-widest opacity-60">Event Native Time</span>
-                                    <span className="text-xs font-bold text-tatt-lime">{formatInTimezone(event.dateTime, event.timezone || 'America/Los_Angeles')}</span>
+                                    <span className="text-xs font-bold text-tatt-lime">
+                                        {formatInTimezone(event.dateTime, event.timezone || 'America/Los_Angeles')}
+                                        {event.endDateTime && ` – ${formatInTimezone(event.endDateTime, event.timezone || 'America/Los_Angeles')}`}
+                                    </span>
                                 </div>
                             </div>
                             <div className="flex items-center gap-3">
@@ -205,7 +214,10 @@ export default function EventDetailPage() {
                                 </div>
                                 <div className="flex flex-col">
                                     <span className="text-[10px] font-black text-tatt-gray uppercase tracking-widest opacity-60">Admin Local Time</span>
-                                    <span className="text-xs font-bold">{formatLocalTime(event.dateTime)}</span>
+                                    <span className="text-xs font-bold">
+                                        {formatLocalTime(event.dateTime)}
+                                        {event.endDateTime && ` – ${formatLocalTime(event.endDateTime)}`}
+                                    </span>
                                 </div>
                             </div>
                             <div className="flex items-center gap-3">
@@ -397,14 +409,24 @@ export default function EventDetailPage() {
                                 />
                             </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
                                 <div className="space-y-1">
-                                    <label className="text-sm font-bold">Date & Time</label>
+                                    <label className="text-sm font-bold">Start Date & Time</label>
                                     <input
                                         required
                                         type="datetime-local"
                                         value={form.dateTime}
                                         onChange={e => setForm({ ...form, dateTime: e.target.value })}
+                                        className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-tatt-lime cursor-pointer"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-sm font-bold">End Date & Time (Optional)</label>
+                                    <input
+                                        type="datetime-local"
+                                        min={form.dateTime || undefined}
+                                        value={form.endDateTime}
+                                        onChange={e => setForm({ ...form, endDateTime: e.target.value })}
                                         className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-tatt-lime cursor-pointer"
                                     />
                                 </div>
@@ -435,10 +457,21 @@ export default function EventDetailPage() {
                                         <option value="EVENT">General Event</option>
                                         <option value="MIXER">Mixer</option>
                                         <option value="WORKSHOP">Workshop</option>
+                                        <option value="PARTNER_EVENT">Partner Event</option>
                                     </select>
                                 </div>
                             </div>
 
+                            <div className="space-y-1">
+                                <label className="text-sm font-bold">External Event Link (Optional)</label>
+                                <input
+                                    type="url"
+                                    value={form.externalEventUrl}
+                                    onChange={e => setForm({ ...form, externalEventUrl: e.target.value })}
+                                    placeholder="https://partner.example.com/event"
+                                    className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-tatt-lime"
+                                />
+                            </div>
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-1">
                                     <label className="text-sm font-bold">Base Price ($)</label>

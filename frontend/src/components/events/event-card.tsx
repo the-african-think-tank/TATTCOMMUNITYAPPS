@@ -29,6 +29,7 @@ function typeLabel(type: string): string {
         case "WORKSHOP": return "REGIONAL";
         case "MIXER": return "MIXER";
         case "EVENT": return "INTENSIVE";
+        case "PARTNER_EVENT": return "PARTNER EVENT";
         default: return type;
     }
 }

@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/sequelize';
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { Op } from 'sequelize';
 import { Chapter } from '../chapters/entities/chapter.entity';
 import { User } from '../iam/entities/user.entity';
@@ -138,6 +138,36 @@ describe('EventsService', () => {
         });
     });
 
+    it('saves partner event links and optional end date/time', async () => {
+        const admin = { systemRole: SystemRole.SUPERADMIN } as User;
+        const endDateTime = '2026-07-01T20:00:00.000Z';
+
+        await service.createEvent(admin, {
+            ...createDto(assignedChapterId),
+            isForAllMembers: true,
+            type: EventType.PARTNER_EVENT,
+            endDateTime,
+            externalEventUrl: 'https://partner.example.com/event',
+        });
+
+        expect(eventModel.create).toHaveBeenCalledWith(expect.objectContaining({
+            type: EventType.PARTNER_EVENT,
+            endDateTime: new Date(endDateTime),
+            externalEventUrl: 'https://partner.example.com/event',
+        }));
+    });
+
+    it('rejects an event end date/time that is not after its start', async () => {
+        const admin = { systemRole: SystemRole.SUPERADMIN } as User;
+
+        await expect(service.createEvent(admin, {
+            ...createDto(assignedChapterId),
+            endDateTime: '2026-07-01T18:00:00.000Z',
+        })).rejects.toBeInstanceOf(BadRequestException);
+
+        expect(eventModel.create).not.toHaveBeenCalled();
+    });
+
     it('rejects a regional admin attempting to create an event for an unassigned chapter', async () => {
         const admin = {
             id: 'regional-admin-1',
@@ -192,6 +222,29 @@ describe('EventsService', () => {
         )).rejects.toBeInstanceOf(ForbiddenException);
 
         expect(eventRegistrationModel.create).not.toHaveBeenCalled();
+    });
+
+    it('allows registration while an event with an end time is still in progress', async () => {
+        const ongoingEvent = {
+            ...event,
+            dateTime: new Date(Date.now() - 30 * 60 * 1000),
+            endDateTime: new Date(Date.now() + 30 * 60 * 1000),
+            isArchived: false,
+            isForAllMembers: true,
+            basePrice: 0,
+        };
+        eventModel.findByPk.mockResolvedValue(ongoingEvent);
+
+        await service.register(
+            { id: 'member-1', communityTier: CommunityTier.FREE } as User,
+            ongoingEvent.id,
+            {} as never,
+        );
+
+        expect(eventRegistrationModel.create).toHaveBeenCalledWith(expect.objectContaining({
+            eventId: ongoingEvent.id,
+            userId: 'member-1',
+        }));
     });
 
     it('includes Global Chapter events when a member requests their own chapter events', async () => {
