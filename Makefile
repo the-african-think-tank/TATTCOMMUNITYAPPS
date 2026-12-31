@@ -93,6 +93,10 @@ build-staging-frontend:
 	DOCKER_BUILDKIT=1 docker build --progress=plain --platform linux/amd64 \
 		--build-arg NEXT_PUBLIC_API_URL="$(STAGING_API_URL)" \
 		--build-arg NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY="$(STAGING_STRIPE_KEY)" \
+		--build-arg NEXT_PUBLIC_SENTRY_DSN="$(NEXT_PUBLIC_SENTRY_DSN)" \
+		--build-arg NEXT_PUBLIC_SENTRY_ENVIRONMENT="$(NEXT_PUBLIC_SENTRY_ENVIRONMENT)" \
+		--build-arg SENTRY_DSN="$(SENTRY_DSN)" \
+		--build-arg SENTRY_ENVIRONMENT="$(SENTRY_ENVIRONMENT)" \
 		-t $(DOCKER_USER)/tatt-frontend:staging \
 		-f frontend/Dockerfile ./frontend
 
