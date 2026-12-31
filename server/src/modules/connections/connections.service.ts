@@ -14,6 +14,7 @@ import { CommunityTier, ConnectionPreference, SystemRole } from '../iam/enums/ro
 import { ProfessionalInterest } from '../interests/entities/interest.entity';
 import { CommunityIndustry } from '../industries/entities/industry.entity';
 import { Post } from '../feed/entities/post.entity';
+import { BusinessPartner } from '../business-directory/entities/business-partner.entity';
 import { SendConnectionRequestDto, RespondToConnectionDto } from './dto/connection.dto';
 import { MailService } from '../../common/mail/mail.service';
 import { NotificationsService } from '../notifications/services/notifications.service';
@@ -25,6 +26,7 @@ export class ConnectionsService {
     constructor(
         @InjectModel(Connection) private connectionRepo: typeof Connection,
         @InjectModel(User) private userRepo: typeof User,
+        @InjectModel(BusinessPartner) private businessPartnerRepo: typeof BusinessPartner,
         private mailService: MailService,
         private notificationsService: NotificationsService,
     ) { }
@@ -498,10 +500,16 @@ export class ConnectionsService {
                 }
             });
 
+            const approvedBusiness = await this.businessPartnerRepo.findOne({
+                where: { submittedById: memberId, status: 'APPROVED' },
+                attributes: ['id'],
+            });
+
             const memberData = member.toJSON();
             return {
                 ...memberData,
-                connectionCount
+                connectionCount,
+                businessId: approvedBusiness?.id ?? null,
             };
         } catch (error) {
             console.error('[ConnectionsService] Error fetching member profile:', error);

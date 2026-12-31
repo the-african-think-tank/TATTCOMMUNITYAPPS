@@ -60,6 +60,7 @@ interface MemberProfile {
     businessName?: string;
     businessRole?: string;
     businessProfileLink?: string;
+    businessId?: string | null;
     connectionPreference?: string;
     connectionCount?: number;
     interests?: { name: string }[];
@@ -112,6 +113,14 @@ export default function MemberProfilePage() {
     };
 
     const [disconnecting, setDisconnecting] = useState(false);
+
+    const handleViewBusinessProfile = () => {
+        if (!member?.businessId) {
+            toast.error("This member has not published a business profile yet.");
+            return;
+        }
+        router.push(`/dashboard/business-center/${member.businessId}`);
+    };
 
     const handleRemoveConnection = async () => {
         if (!status?.connectionId) return;
@@ -542,7 +551,11 @@ export default function MemberProfilePage() {
                                 <p className="text-xs text-tatt-gray leading-relaxed mb-4">
                                     As a Kiongozi member, this enterprise receives premium placement and priority partnership matchmaking within the network.
                                 </p>
-                                <button className="w-full py-2.5 bg-foreground text-background rounded-lg text-sm font-bold hover:brightness-125 transition-all outline-none">
+                                <button
+                                    type="button"
+                                    onClick={handleViewBusinessProfile}
+                                    className="w-full py-2.5 bg-foreground text-background rounded-lg text-sm font-bold hover:brightness-125 transition-all outline-none cursor-pointer active:scale-95 focus:outline-none focus:ring-2 focus:ring-tatt-lime"
+                                >
                                     View Business Profile
                                 </button>
                             </div>
