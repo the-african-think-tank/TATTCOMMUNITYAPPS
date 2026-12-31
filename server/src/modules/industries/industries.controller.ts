@@ -19,7 +19,7 @@ export class IndustriesController {
 
     @Post()
     @UseGuards(JwtAuthGuard, RolesGuard)
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Create a new industry (Admin Only)' })
     async create(@Body('name') name: string) {
@@ -28,7 +28,7 @@ export class IndustriesController {
 
     @Patch(':id')
     @UseGuards(JwtAuthGuard, RolesGuard)
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Update an industry (Admin Only)' })
     async update(@Param('id') id: string, @Body('name') name: string) {
@@ -37,7 +37,7 @@ export class IndustriesController {
 
     @Delete(':id')
     @UseGuards(JwtAuthGuard, RolesGuard)
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Delete an industry (Admin Only)' })
     async delete(@Param('id') id: string) {

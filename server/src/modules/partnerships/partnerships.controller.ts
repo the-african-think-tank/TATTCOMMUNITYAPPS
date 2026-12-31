@@ -48,13 +48,13 @@ export class PartnershipController {
     // POST /partnerships
     // ──────────────────────────────────────────────────────────────────────────
     @Post()
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @ApiOperation({
         summary: 'Create a new corporate partnership',
         description:
             'Registers a new partner organisation in the TATT Benefits Hub. Each partnership is ' +
             'tied to specific membership tiers via `tierAccess` and can optionally define per-tier ' +
-            'quota caps in `tierQuotas`. Only ADMIN and SUPERADMIN roles may create partnerships.',
+            'quota caps in `tierQuotas`. ADMIN, SUPERADMIN, and CONTENT_ADMIN roles may create partnerships.',
     })
     @ApiBody({ type: CreatePartnershipDto })
     @ApiResponse({
@@ -101,7 +101,7 @@ export class PartnershipController {
     // GET /partnerships
     // ──────────────────────────────────────────────────────────────────────────
     @Get()
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.SALES)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.SALES, SystemRole.CONTENT_ADMIN)
     @ApiOperation({
         summary: 'List all partnerships',
         description:
@@ -202,7 +202,7 @@ export class PartnershipController {
     // GET /partnerships/stats
     // ──────────────────────────────────────────────────────────────────────────
     @Get('stats')
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @ApiOperation({
         summary: 'Get partnership hub statistics',
         description:
@@ -235,7 +235,7 @@ export class PartnershipController {
     // GET /partnerships/:id
     // ──────────────────────────────────────────────────────────────────────────
     @Get(':id')
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.SALES, SystemRole.COMMUNITY_MEMBER)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.SALES, SystemRole.CONTENT_ADMIN, SystemRole.COMMUNITY_MEMBER)
     @ApiOperation({
         summary: 'Get details of a specific partnership',
         description:
@@ -299,7 +299,7 @@ export class PartnershipController {
     // PATCH /partnerships/:id
     // ──────────────────────────────────────────────────────────────────────────
     @Patch(':id')
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @ApiOperation({
         summary: 'Update an existing partnership',
         description:
@@ -345,7 +345,7 @@ export class PartnershipController {
     // DELETE /partnerships/:id
     // ──────────────────────────────────────────────────────────────────────────
     @Delete(':id')
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @ApiOperation({
         summary: 'Remove a partnership',
         description:
