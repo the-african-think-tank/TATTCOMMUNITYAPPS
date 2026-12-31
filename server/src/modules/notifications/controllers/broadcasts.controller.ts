@@ -14,7 +14,7 @@ export class BroadcastsController {
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Create a new admin broadcast' })
     @UseGuards(JwtAuthGuard, RolesGuard)
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @Post()
     async create(@Body() dto: any, @Request() req) {
         return this.broadcastsService.createBroadcast(req.user.id, dto);
@@ -23,7 +23,7 @@ export class BroadcastsController {
     @ApiBearerAuth()
     @ApiOperation({ summary: 'List all admin broadcasts' })
     @UseGuards(JwtAuthGuard, RolesGuard)
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @Get()
     async findAll() {
         return this.broadcastsService.getBroadcasts();
@@ -32,7 +32,7 @@ export class BroadcastsController {
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Delete an admin broadcast' })
     @UseGuards(JwtAuthGuard, RolesGuard)
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @Delete(':id')
     async remove(@Param('id') id: string) {
         return this.broadcastsService.deleteBroadcast(id);
@@ -41,7 +41,7 @@ export class BroadcastsController {
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Manually trigger a broadcast send' })
     @UseGuards(JwtAuthGuard, RolesGuard)
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @Post(':id/send')
     async send(@Param('id') id: string) {
         return this.broadcastsService.sendBroadcast(id);

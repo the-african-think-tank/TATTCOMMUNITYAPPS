@@ -20,7 +20,7 @@ export class TermsController {
     /** Admin: get full version history */
     @Get('history')
     @UseGuards(JwtAuthGuard, RolesGuard)
-    @Roles(SystemRole.SUPERADMIN, SystemRole.ADMIN)
+    @Roles(SystemRole.SUPERADMIN, SystemRole.ADMIN, SystemRole.CONTENT_ADMIN)
     findAll() {
         return this.termsService.findAll();
     }
@@ -28,7 +28,7 @@ export class TermsController {
     /** Admin: get a specific version by ID */
     @Get(':id')
     @UseGuards(JwtAuthGuard, RolesGuard)
-    @Roles(SystemRole.SUPERADMIN, SystemRole.ADMIN)
+    @Roles(SystemRole.SUPERADMIN, SystemRole.ADMIN, SystemRole.CONTENT_ADMIN)
     findById(@Param('id') id: string) {
         return this.termsService.findById(id);
     }
@@ -39,7 +39,7 @@ export class TermsController {
      */
     @Post('publish')
     @UseGuards(JwtAuthGuard, RolesGuard)
-    @Roles(SystemRole.SUPERADMIN, SystemRole.ADMIN)
+    @Roles(SystemRole.SUPERADMIN, SystemRole.ADMIN, SystemRole.CONTENT_ADMIN)
     publish(@Request() req: any, @Body('content') content: string) {
         return this.termsService.publish(req.user.id, content);
     }
