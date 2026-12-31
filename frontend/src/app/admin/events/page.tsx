@@ -781,7 +781,7 @@ export default function AdminEventsPage() {
                         </div>
                         <form onSubmit={handleCreateEvent} className="p-8 space-y-8 flex-1 overflow-y-auto custom-scrollbar scrollbar-hide">
                             <div className="space-y-1">
-                                <label className="text-sm font-bold">Event Title</label>
+                                <label className="text-sm font-bold">Event Title*</label>
                                 <input
                                     required
                                     value={form.title}
@@ -803,7 +803,7 @@ export default function AdminEventsPage() {
                             </div>
                             <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
                                 <div className="space-y-1">
-                                    <label className="text-sm font-bold">Start Date & Time</label>
+                                    <label className="text-sm font-bold">Start Date & Time*</label>
                                     <input
                                         required
                                         type="datetime-local"
@@ -813,7 +813,7 @@ export default function AdminEventsPage() {
                                     />
                                 </div>
                                 <div className="space-y-1">
-                                    <label className="text-sm font-bold">End Date & Time (Optional)</label>
+                                    <label className="text-sm font-bold">End Date & Time</label>
                                     <input
                                         type="datetime-local"
                                         min={form.dateTime || undefined}
@@ -823,7 +823,7 @@ export default function AdminEventsPage() {
                                     />
                                 </div>
                                 <div className="space-y-1">
-                                    <label className="text-sm font-bold">Event Timezone</label>
+                                    <label className="text-sm font-bold">Event Timezone*</label>
                                     <select
                                         value={form.timezone}
                                         onChange={e => setForm({ ...form, timezone: e.target.value })}
@@ -840,7 +840,7 @@ export default function AdminEventsPage() {
                                     </select>
                                 </div>
                                 <div className="space-y-1">
-                                    <label className="text-sm font-bold">Event Type</label>
+                                    <label className="text-sm font-bold">Event Type*</label>
                                     <select
                                         value={form.type}
                                         onChange={e => setForm({ ...form, type: e.target.value as any })}
@@ -854,7 +854,7 @@ export default function AdminEventsPage() {
                                 </div>
                             </div>
                             <div className="space-y-1">
-                                <label className="text-sm font-bold">External Event Link (Optional)</label>
+                                <label className="text-sm font-bold">External Event Link</label>
                                 <input
                                     type="url"
                                     value={form.externalEventUrl}
@@ -874,7 +874,7 @@ export default function AdminEventsPage() {
                                     />
                                 </div>
                                 <div className="space-y-1">
-                                    <label className="text-sm font-bold">Visibility</label>
+                                    <label className="text-sm font-bold">Visibility*</label>
                                     <select
                                         value={form.isForAllMembers ? "true" : "false"}
                                         onChange={e => setForm({ ...form, isForAllMembers: e.target.value === "true" })}
