@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, BadRequestException, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Op } from 'sequelize';
 import { Cron, CronExpression } from '@nestjs/schedule';
@@ -20,6 +20,7 @@ import { Order, OrderStatus } from '../store/entities/order.entity';
 
 import { StripeClientService } from './stripe/services/stripe-client.service';
 import { BillingTransactionService } from './services/billing-transaction.service';
+import { MemberIntegrationService } from '../integrations/member-integration.service';
 
 @Injectable()
 export class BillingService {
@@ -37,6 +38,7 @@ export class BillingService {
         private settingsService: SystemSettingsService,
         private stripeClient: StripeClientService,
         private billingTxService: BillingTransactionService,
+        @Optional() private memberIntegration?: MemberIntegrationService,
     ) {}
 
     private isStripeConfigured(apiKey: string | null): boolean {
@@ -149,6 +151,7 @@ export class BillingService {
             user.communityTier = CommunityTier.FREE;
             user.subscriptionExpiresAt = null;
             await user.save();
+            await this.notifyTierChange(user);
 
             this.logger.log(`User ${user.email} downgraded to FREE tier`);
             // Send downgrade notification email
@@ -762,6 +765,7 @@ export class BillingService {
             user.communityTier = CommunityTier.FREE;
             user.subscriptionExpiresAt = null;
             await user.save();
+            await this.notifyTierChange(user);
             return {
                 message: 'Joined Free tier successfully.',
                 user: {
@@ -909,6 +913,7 @@ export class BillingService {
             // LOG REVENUE TRANSACTION (Simulate amount from tier if it's a mock)
             const plan = await this.planRepo.findOne({ where: { tier } });
             const amount = billingCycle === 'YEARLY' ? plan?.yearlyPrice : plan?.monthlyPrice;
+            await this.notifyPaidStart(user, Number(amount || 0));
 
             await this.transactionRepo.create({
                 userId: user.id,
@@ -1055,10 +1060,11 @@ export class BillingService {
         }
 
         await user.save();
-
-        // Log a revenue transaction idempotently
         const plan = await this.planRepo.findOne({ where: { tier } });
         const amount = cycle === 'YEARLY' ? plan?.yearlyPrice : plan?.monthlyPrice;
+        await this.notifyPaidStart(user, Number(amount || 0));
+
+        // Log a revenue transaction idempotently
 
         await this.billingTxService.recordTransaction({
             userId: user.id,
@@ -1081,5 +1087,21 @@ export class BillingService {
                 subscriptionExpiresAt: user.subscriptionExpiresAt,
             },
         };
+    }
+
+    private async notifyPaidStart(user: User, value: number) {
+        try {
+            await this.memberIntegration?.onPaidStarted(user, value, 'USD');
+        } catch (error) {
+            this.logger.error(`Paid-start integration queue failed for ${user.email}: ${(error as Error).message}`);
+        }
+    }
+
+    private async notifyTierChange(user: User) {
+        try {
+            await this.memberIntegration?.onTierChanged(user);
+        } catch (error) {
+            this.logger.error(`Tier-change integration queue failed for ${user.email}: ${(error as Error).message}`);
+        }
     }
 }

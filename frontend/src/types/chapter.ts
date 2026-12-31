@@ -4,6 +4,7 @@ export interface ChapterDetail {
   code: string;
   name: string;
   description?: string | null;
+  country?: string | null;
   cities: string[];
   regionalManagerId?: string | null;
   regionalManager?: {

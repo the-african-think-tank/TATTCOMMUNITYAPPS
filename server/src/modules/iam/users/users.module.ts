@@ -8,10 +8,12 @@ import { AccountController } from './account.controller';
 import { Chapter } from '../../chapters/entities/chapter.entity';
 import { ProfessionalInterest } from '../../interests/entities/interest.entity';
 import { UserInterest } from '../../interests/entities/user-interest.entity';
+import { IntegrationsModule } from '../../integrations/integrations.module';
 
 @Module({
     imports: [
         SequelizeModule.forFeature([User, Chapter, ProfessionalInterest, UserInterest]),
+        IntegrationsModule,
     ],
     controllers: [UsersController, AccountController],
     providers: [UsersService],

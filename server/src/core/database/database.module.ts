@@ -23,6 +23,7 @@ import { Resource } from '../../modules/resources/entities/resource.entity';
 import { ResourceInteraction } from '../../modules/resources/entities/resource-interaction.entity';
 import { Notification } from '../../modules/notifications/entities/notification.entity';
 import { CommunityIndustry } from '../../modules/industries/entities/industry.entity';
+import { OutboundJob } from '../../modules/integrations/entities/outbound-job.entity';
 import { SystemSetting } from '../../modules/system-settings/entities/system-setting.entity';
 import { PlatformTerms } from '../../modules/system-settings/entities/platform-terms.entity';
 import { MembershipTier } from '../../modules/membership/entities/membership-tier.entity';
@@ -76,7 +77,7 @@ import { SupportMessage } from '../../modules/support/entities/support-message.e
                     VolunteerRole, VolunteerActivity, VolunteerApplication, VolunteerStat, VolunteerTrainingResource,
                     Product, ProductVariant, Order, OrderItem, Partnership,
                     SupportMessage, SupportTicket, SupportFaqCategory, SupportFaq,
-                    CommunityIndustry, SystemSetting, PlatformTerms,
+                    CommunityIndustry, SystemSetting, PlatformTerms, OutboundJob,
                 ],
                 synchronize: config.get<string | boolean>('DB_SYNC') !== 'false' && config.get<string | boolean>('DB_SYNC') !== false && config.get<string | boolean>('DB_SYNC') !== '0',
                 autoLoadModels: true,

@@ -38,6 +38,7 @@ import { TermsProvider } from "@/context/terms-context";
 import { HeroUIAppProvider } from "@/providers/hero-ui-provider";
 import { GlobalBetaBanner } from "@/components/molecules/global-beta-banner";
 import { PostHogProvider } from "@/components/providers/posthog-provider";
+import { SourceCapture } from "@/components/providers/source-capture";
 
 export default function RootLayout({
   children,
@@ -55,6 +56,7 @@ export default function RootLayout({
             <PostHogProvider>
               <AuthProvider>
                 <TermsProvider>
+                  <SourceCapture />
                   <GlobalBetaBanner />
                   {children}
                 </TermsProvider>

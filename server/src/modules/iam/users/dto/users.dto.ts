@@ -1,4 +1,5 @@
 import { IsString, IsOptional, IsEnum, IsArray, IsBoolean, IsEmail, IsNotEmpty, ValidateIf } from 'class-validator';
+import { Transform } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 import { SystemRole, AccountFlags, ConnectionPreference, CommunityTier } from '../../enums/roles.enum';
 
@@ -169,6 +170,25 @@ export class UpdateProfileDto {
     @ApiProperty({ required: false })
     @IsBoolean() @IsOptional()
     hasAutoPayEnabled?: boolean;
+
+    @ApiProperty({ required: false, description: 'E.164 phone number, or empty to clear' })
+    @ValidateIf((_, v) => v !== null && v !== undefined)
+    @IsString() @IsOptional()
+    phone?: string | null;
+
+    @ApiProperty({ required: false })
+    @Transform(({ value }) => value === true || value === 'true')
+    @IsBoolean() @IsOptional()
+    emailConsent?: boolean;
+
+    @ApiProperty({ required: false })
+    @Transform(({ value }) => value === true || value === 'true')
+    @IsBoolean() @IsOptional()
+    smsConsent?: boolean;
+
+    @ApiProperty({ required: false })
+    @IsString() @IsOptional()
+    consentTextVersion?: string;
 }
 
 export class CreateUserWithPasswordDto {

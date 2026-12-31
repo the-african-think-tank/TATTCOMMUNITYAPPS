@@ -36,6 +36,8 @@ import { DowngradePlanModal } from "@/components/modals/DowngradePlanModal";
 import { ConfirmRevertDowngradeModal } from "@/components/modals/ConfirmRevertDowngradeModal";
 import { ALL_COUNTRIES } from "@/constants/countries";
 import { UPLOAD_LIMITS, validateFileSize, extractUploadedUrls, getUploadErrorMessage } from "@/lib/upload-utils";
+import { PhoneConsentFields } from "@/components/molecules/phone-consent-fields";
+import { chapterCountryToIso, composeE164, splitE164 } from "@/constants/dial-codes";
 
 // --- Custom Components ---
 
@@ -447,6 +449,10 @@ export default function SettingsPage() {
         chapterId: "",
         linkedInProfileUrl: "",
         hasAutoPayEnabled: true,
+        phoneCountryIso: "US",
+        phoneNational: "",
+        emailConsent: false,
+        smsConsent: false,
     });
 
     const [paymentMethod, setPaymentMethod] = useState<{ last4: string, brand: string, exp_month: number, exp_year: number } | null>(null);
@@ -649,6 +655,14 @@ export default function SettingsPage() {
                         chapterId: user.chapterId || "",
                         linkedInProfileUrl: user.linkedInProfileUrl || "",
                         hasAutoPayEnabled: user.hasAutoPayEnabled ?? true,
+                        phoneCountryIso: (() => {
+                            const chapterIso = chapterCountryToIso(chapRes.data?.find((chapter: ChapterDetail) => chapter.id === user.chapterId)?.country);
+                            const split = splitE164(user.phone, chapterIso);
+                            return split.nationalNumber ? split.isoCode : chapterIso;
+                        })(),
+                        phoneNational: splitE164(user.phone).nationalNumber,
+                        emailConsent: Boolean(user.emailConsent),
+                        smsConsent: Boolean(user.smsConsent),
                     });
 
                 }
@@ -746,11 +760,22 @@ export default function SettingsPage() {
         setLoading(true);
         const loadingToast = toast.loading("Saving profile settings...");
         try {
-            const { employer, ...payload } = formData;
-            const cleanedPayload = cleanPayload({
-                ...payload,
-                companyName: employer
-            });
+            const { employer, phoneCountryIso, phoneNational, emailConsent, smsConsent, ...payload } = formData;
+            const phone = composeE164(phoneCountryIso, phoneNational);
+            if (phoneNational.trim() && !phone) {
+                toast.error("Please enter a valid phone number for the selected country.", { id: loadingToast });
+                setLoading(false);
+                return;
+            }
+            const cleanedPayload = {
+                ...cleanPayload({
+                    ...payload,
+                    companyName: employer
+                }),
+                phone: phone,
+                emailConsent,
+                smsConsent: Boolean(phone && smsConsent),
+            };
 
             const response = await api.patch("/account/profile", cleanedPayload);
 
@@ -794,7 +819,7 @@ export default function SettingsPage() {
             }
 
             // 2. Update the user profile immediately for a live feel
-            const { employer, ...payload } = formData;
+            const { employer, phoneCountryIso, phoneNational, ...payload } = formData;
             const cleanedPayload = cleanPayload({
                 ...payload,
                 profilePicture: imageUrl,
@@ -1055,6 +1080,19 @@ export default function SettingsPage() {
                                     onChange={handleSelectChange}
                                     placeholder="Select your country of residence"
                                 />
+                                <div className="md:col-span-2">
+                                    <PhoneConsentFields
+                                        variant="settings"
+                                        countryIso={formData.phoneCountryIso}
+                                        nationalNumber={formData.phoneNational}
+                                        emailConsent={formData.emailConsent}
+                                        smsConsent={formData.smsConsent}
+                                        onCountryIsoChange={(iso) => setFormData(prev => ({ ...prev, phoneCountryIso: iso }))}
+                                        onNationalNumberChange={(value) => setFormData(prev => ({ ...prev, phoneNational: value }))}
+                                        onEmailConsentChange={(value) => setFormData(prev => ({ ...prev, emailConsent: value }))}
+                                        onSmsConsentChange={(value) => setFormData(prev => ({ ...prev, smsConsent: value }))}
+                                    />
+                                </div>
                                 <div className="space-y-2">
                                     <label className="text-xs font-black uppercase tracking-widest text-tatt-gray">Date of Birth</label>
                                     <input

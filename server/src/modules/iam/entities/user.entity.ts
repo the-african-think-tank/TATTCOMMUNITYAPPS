@@ -108,6 +108,80 @@ export class User extends Model<User> {
     @Column(DataType.STRING)
     phoneNumber?: string;
 
+    @Column({
+        type: DataType.STRING,
+        allowNull: true,
+    })
+    phone?: string;
+
+    @Column({
+        type: DataType.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+    })
+    emailConsent: boolean;
+
+    @Column({
+        type: DataType.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+    })
+    smsConsent: boolean;
+
+    @Column({
+        type: DataType.DATE,
+        allowNull: true,
+    })
+    consentTimestamp?: Date | null;
+
+    @Column({
+        type: DataType.STRING,
+        allowNull: true,
+    })
+    consentTextVersion?: string | null;
+
+    @Column({
+        type: DataType.DATE,
+        allowNull: true,
+    })
+    paidStartedAt?: Date | null;
+
+    @Column({
+        type: DataType.STRING,
+        allowNull: true,
+    })
+    sourceUtmSource?: string | null;
+
+    @Column({
+        type: DataType.STRING,
+        allowNull: true,
+    })
+    sourceUtmMedium?: string | null;
+
+    @Column({
+        type: DataType.STRING,
+        allowNull: true,
+    })
+    sourceUtmCampaign?: string | null;
+
+    @Column({
+        type: DataType.STRING,
+        allowNull: true,
+    })
+    sourceUtmContent?: string | null;
+
+    @Column({
+        type: DataType.STRING,
+        allowNull: true,
+    })
+    sourceRef?: string | null;
+
+    @Column({
+        type: DataType.STRING(1024),
+        allowNull: true,
+    })
+    sourceFirstTouch?: string | null;
+
     @Column(DataType.STRING)
     professionTitle?: string;
 

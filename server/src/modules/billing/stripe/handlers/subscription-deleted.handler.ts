@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import Stripe from 'stripe';
 import { IStripeWebhookHandler } from '../interfaces/webhook-handler.interface';
@@ -8,6 +8,7 @@ import { NotificationsService } from '../../../notifications/services/notificati
 import { NotificationType } from '../../../notifications/entities/notification.entity';
 import { MailService } from '../../../../common/mail/mail.service';
 import { StripeClientService } from '../services/stripe-client.service';
+import { MemberIntegrationService } from '../../../integrations/member-integration.service';
 
 @Injectable()
 export class SubscriptionDeletedHandler implements IStripeWebhookHandler {
@@ -19,6 +20,7 @@ export class SubscriptionDeletedHandler implements IStripeWebhookHandler {
         private readonly notificationsService: NotificationsService,
         private readonly mailService: MailService,
         private readonly stripeClient: StripeClientService,
+        @Optional() private readonly memberIntegration?: MemberIntegrationService,
     ) {}
 
     async handle(event: Stripe.Event): Promise<void> {
@@ -52,6 +54,11 @@ export class SubscriptionDeletedHandler implements IStripeWebhookHandler {
         user.pendingTier = null;
         user.hasAutoPayEnabled = false;
         await user.save();
+        try {
+            await this.memberIntegration?.onTierChanged(user);
+        } catch (integrationError: any) {
+            this.logger.error(`Downgrade integration queue failed for ${user.email}: ${integrationError.message}`);
+        }
 
         this.logger.log(`Downgraded user ${user.email} from ${previousTier} to FREE tier`);
 

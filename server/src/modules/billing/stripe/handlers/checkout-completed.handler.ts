@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import Stripe from 'stripe';
 import { IStripeWebhookHandler } from '../interfaces/webhook-handler.interface';
@@ -12,6 +12,8 @@ import { NotificationsService } from '../../../notifications/services/notificati
 import { NotificationType } from '../../../notifications/entities/notification.entity';
 import { MailService } from '../../../../common/mail/mail.service';
 import { StripeClientService } from '../services/stripe-client.service';
+import { MemberIntegrationService } from '../../../integrations/member-integration.service';
+import { MembershipPlan } from '../../../membership/entities/membership-plan.entity';
 
 @Injectable()
 export class CheckoutCompletedHandler implements IStripeWebhookHandler {
@@ -26,6 +28,8 @@ export class CheckoutCompletedHandler implements IStripeWebhookHandler {
         private readonly notificationsService: NotificationsService,
         private readonly mailService: MailService,
         private readonly stripeClient: StripeClientService,
+        @Optional() private readonly memberIntegration?: MemberIntegrationService,
+        @Optional() @InjectModel(MembershipPlan) private readonly planRepo?: typeof MembershipPlan,
     ) {}
 
     async handle(event: Stripe.Event): Promise<void> {
@@ -120,6 +124,13 @@ export class CheckoutCompletedHandler implements IStripeWebhookHandler {
         }
 
         await user.save();
+        try {
+            const plan = await this.planRepo?.findOne({ where: { tier } });
+            const value = Number((cycle === 'YEARLY' ? plan?.yearlyPrice : plan?.monthlyPrice) || ((session.amount_total || 0) / 100));
+            await this.memberIntegration?.onPaidStarted(user, value, (session.currency || 'USD').toUpperCase());
+        } catch (integrationError: any) {
+            this.logger.error(`Checkout integration queue failed for ${user.email}: ${integrationError.message}`);
+        }
 
         // 5. Idempotently log FinancialTransaction
         const paymentIntentId = typeof session.payment_intent === 'string' ? session.payment_intent : undefined;

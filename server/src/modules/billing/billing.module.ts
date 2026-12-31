@@ -20,9 +20,11 @@ import { InvoiceUpcomingHandler } from './stripe/handlers/invoice-upcoming.handl
 import { SubscriptionUpdatedHandler } from './stripe/handlers/subscription-updated.handler';
 import { SubscriptionDeletedHandler } from './stripe/handlers/subscription-deleted.handler';
 import { BillingTransactionService } from './services/billing-transaction.service';
+import { IntegrationsModule } from '../integrations/integrations.module';
 
 @Module({
     imports: [
+        IntegrationsModule,
         SequelizeModule.forFeature([
             User,
             EventRegistration,

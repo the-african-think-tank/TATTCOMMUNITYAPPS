@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException, ForbiddenException, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, ForbiddenException, BadRequestException, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { VolunteerRole, VolunteerWorkMode } from './entities/volunteer-role.entity';
 import { VolunteerApplication, ApplicationStatus } from './entities/volunteer-application.entity';
@@ -32,6 +32,7 @@ import { NotificationsService } from '../notifications/services/notifications.se
 import { BroadcastsService } from '../notifications/services/broadcasts.service';
 import { BroadcastAudience } from '../notifications/entities/broadcast.entity';
 import { MailService } from '../../common/mail/mail.service';
+import { MemberIntegrationService } from '../integrations/member-integration.service';
 
 @Injectable()
 export class VolunteersService {
@@ -52,6 +53,7 @@ export class VolunteersService {
         private broadcastsService: BroadcastsService,
         private mailService: MailService,
         @InjectModel(VolunteerHourLog) private hourLogModel: typeof VolunteerHourLog,
+        @Optional() private memberIntegration?: MemberIntegrationService,
     ) { }
 
     // ─── ROLES (Admin) ─────────────────────────────────────────────────────────
@@ -316,6 +318,11 @@ export class VolunteersService {
                 if (!user.flags.includes(AccountFlags.VOLUNTEER)) {
                     user.flags = [...user.flags, AccountFlags.VOLUNTEER];
                     await user.save();
+                    try {
+                        await this.memberIntegration?.onProfileChanged(user);
+                    } catch (integrationError) {
+                        this.logger.error(`Volunteer HubSpot queue failed for ${user.email}: ${(integrationError as Error).message}`);
+                    }
                 }
                 // Initialize stats
                 await this.statModel.findOrCreate({ where: { userId: user.id } });

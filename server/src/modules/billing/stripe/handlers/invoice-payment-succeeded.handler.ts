@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import Stripe from 'stripe';
 import { IStripeWebhookHandler } from '../interfaces/webhook-handler.interface';
@@ -9,6 +9,7 @@ import { BillingTransactionService } from '../../services/billing-transaction.se
 import { TransactionStatus, TransactionType } from '../../../revenue/entities/financial-transaction.entity';
 import { NotificationsService } from '../../../notifications/services/notifications.service';
 import { NotificationType } from '../../../notifications/entities/notification.entity';
+import { MemberIntegrationService } from '../../../integrations/member-integration.service';
 
 @Injectable()
 export class InvoicePaymentSucceededHandler implements IStripeWebhookHandler {
@@ -20,6 +21,7 @@ export class InvoicePaymentSucceededHandler implements IStripeWebhookHandler {
         private readonly stripeClient: StripeClientService,
         private readonly transactionService: BillingTransactionService,
         private readonly notificationsService: NotificationsService,
+        @Optional() private readonly memberIntegration?: MemberIntegrationService,
     ) {}
 
     async handle(event: Stripe.Event): Promise<void> {
@@ -67,6 +69,14 @@ export class InvoicePaymentSucceededHandler implements IStripeWebhookHandler {
                 }
             } catch (subErr: any) {
                 this.logger.warn(`Could not retrieve subscription details for invoice ${invoice.id}: ${subErr.message}`);
+            }
+        }
+
+        if ((invoice.amount_paid || 0) > 0 && user.communityTier !== CommunityTier.FREE) {
+            try {
+                await this.memberIntegration?.onPaidStarted(user, (invoice.amount_paid || 0) / 100, invoice.currency?.toUpperCase() || 'USD');
+            } catch (integrationError: any) {
+                this.logger.error(`Invoice integration queue failed for ${user.email}: ${integrationError.message}`);
             }
         }
 

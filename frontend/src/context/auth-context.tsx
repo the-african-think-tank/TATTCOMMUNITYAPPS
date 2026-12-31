@@ -43,6 +43,15 @@ export type User = {
     billingCycle?: string | null;
     pendingTier?: string | null;
     createdAt?: string;
+    phone?: string | null;
+    emailConsent?: boolean;
+    smsConsent?: boolean;
+    consentTimestamp?: string | null;
+    consentTextVersion?: string | null;
+    paidStartedAt?: string | null;
+    sourceUtmCampaign?: string | null;
+    sourceRef?: string | null;
+    sourceFirstTouch?: string | null;
 };
 
 

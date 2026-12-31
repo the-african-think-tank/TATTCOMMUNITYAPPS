@@ -9,6 +9,7 @@ import { User } from '../entities/user.entity';
 import { SecurityModule } from '../../security/security.module';
 import { UserSeederService } from './user-seeder.service';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { IntegrationsModule } from '../../integrations/integrations.module';
 
 @Module({
     imports: [
@@ -36,6 +37,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
             },
         }),
         SecurityModule, // Provides SecurityPolicyService + TwoFactorService
+        IntegrationsModule,
     ],
     controllers: [AuthController],
     providers: [AuthService, JwtStrategy, UserSeederService],

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Logger, ConflictException } from '@nestjs/common';
+import { Injectable, NotFoundException, Logger, ConflictException, BadRequestException, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { User } from '../entities/user.entity';
 import { SystemRole, CommunityTier, AccountFlags } from '../enums/roles.enum';
@@ -10,12 +10,16 @@ import { UpdateProfileDto, CreateUserWithPasswordDto } from './dto/users.dto';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
 import { archiveSoftDeletedUserEmail } from './archive-soft-deleted-user-email';
+import { MemberIntegrationService } from '../../integrations/member-integration.service';
+import { CONSENT_TEXT_VERSION } from '../../integrations/consent.constants';
+import { normalizePhoneToE164 } from '../../integrations/phone.util';
 
 @Injectable()
 export class UsersService {
     private readonly logger = new Logger(UsersService.name);
     constructor(
         @InjectModel(User) private userRepository: typeof User,
+        @Optional() private memberIntegration?: MemberIntegrationService,
     ) { }
 
     async findAllOrgMembers(query: { search?: string; role?: string; isActive?: boolean; chapterId?: string }) {
@@ -86,7 +90,17 @@ export class UsersService {
         const user = await this.userRepository.findByPk(userId);
         if (!user) throw new NotFoundException('User not found');
 
-        const { interests, ...profileData } = dto;
+        const { interests, phone, emailConsent, smsConsent, ...profileData } = dto;
+        delete (profileData as { consentTextVersion?: string }).consentTextVersion;
+        const previousPhone = user.phone || user.phoneNumber || null;
+        const previousEmailConsent = Boolean(user.emailConsent);
+        const previousSmsConsent = Boolean(user.smsConsent);
+        const previousProfile = {
+            firstName: user.firstName,
+            lastName: user.lastName,
+            chapterId: user.chapterId,
+            professionTitle: user.professionTitle,
+        };
 
         // Security: only Kiongozi can manage business info
         if (user.communityTier !== CommunityTier.KIONGOZI) {
@@ -101,6 +115,39 @@ export class UsersService {
         }
         if (profileData.industryId === '') {
             profileData.industryId = null as any;
+        }
+
+        let nextPhone = previousPhone;
+        if (phone !== undefined) {
+            if (phone === null || phone === '') {
+                nextPhone = null;
+            } else {
+                nextPhone = normalizePhoneToE164(phone);
+                if (!nextPhone) {
+                    throw new BadRequestException('Phone number must be stored in E.164 format, for example +12145550123.');
+                }
+            }
+            (profileData as any).phone = nextPhone;
+            (profileData as any).phoneNumber = nextPhone;
+        }
+
+        const nextEmailConsent = emailConsent === undefined ? previousEmailConsent : Boolean(emailConsent);
+        let nextSmsConsent = smsConsent === undefined ? previousSmsConsent : Boolean(smsConsent);
+        if (!nextPhone) {
+            nextSmsConsent = false;
+        }
+        if (smsConsent && !nextPhone) {
+            throw new BadRequestException('SMS consent requires a phone number.');
+        }
+
+        const consentChanged = nextEmailConsent !== previousEmailConsent || nextSmsConsent !== previousSmsConsent;
+        if (emailConsent !== undefined || smsConsent !== undefined || phone !== undefined) {
+            (profileData as any).emailConsent = nextEmailConsent;
+            (profileData as any).smsConsent = nextSmsConsent;
+            if (consentChanged || (!user.consentTimestamp && (emailConsent !== undefined || smsConsent !== undefined))) {
+                (profileData as any).consentTimestamp = new Date();
+                (profileData as any).consentTextVersion = CONSENT_TEXT_VERSION;
+            }
         }
 
         await user.update(profileData);
@@ -137,6 +184,24 @@ export class UsersService {
                     await updatedUser.save();
                 }
             }
+        }
+
+        try {
+            if (this.memberIntegration && updatedUser) {
+                if (consentChanged) {
+                    await this.memberIntegration.onConsentChanged(updatedUser);
+                }
+                const profileChanged = previousPhone !== (updatedUser.phone || updatedUser.phoneNumber || null)
+                    || previousProfile.firstName !== updatedUser.firstName
+                    || previousProfile.lastName !== updatedUser.lastName
+                    || previousProfile.chapterId !== updatedUser.chapterId
+                    || previousProfile.professionTitle !== updatedUser.professionTitle;
+                if (profileChanged) {
+                    await this.memberIntegration.onProfileChanged(updatedUser);
+                }
+            }
+        } catch (error) {
+            this.logger.error(`Profile integration queue failed for ${userId}: ${(error as Error).message}`);
         }
 
         return this.getProfile(userId);

@@ -33,6 +33,7 @@ import { BusinessDirectoryModule } from './modules/business-directory/business-d
 import { SupportModule } from './modules/support/support.module';
 import { IndustriesModule } from './modules/industries/industries.module';
 import { CountriesModule } from './modules/countries/countries.module';
+import { IntegrationsModule } from './modules/integrations/integrations.module';
 
 @Module({
     imports: [
@@ -75,6 +76,7 @@ import { CountriesModule } from './modules/countries/countries.module';
         SupportModule,      // Support Management Domain
         IndustriesModule,   // Platform Taxonomy: Industries
         CountriesModule,    // Platform Taxonomy: Countries & Flags
+        IntegrationsModule, // HubSpot, GA4, Meta CAPI, consent, and source attribution
     ],
     controllers: [],
     providers: [

@@ -1,4 +1,4 @@
-import { IsEmail, IsString, IsNotEmpty, IsOptional, MinLength, MaxLength, IsEnum, ValidateIf, IsArray } from 'class-validator';
+import { IsEmail, IsString, IsNotEmpty, IsOptional, MinLength, MaxLength, IsEnum, ValidateIf, IsArray, IsBoolean } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 import { SystemRole, CommunityTier, AccountFlags } from '../../enums/roles.enum';
@@ -129,6 +129,44 @@ export class CommunitySignupDto {
     @IsString()
     @IsEnum(['MONTHLY', 'YEARLY'])
     billingCycle?: 'MONTHLY' | 'YEARLY';
+
+    @IsString()
+    @IsOptional()
+    phone?: string;
+
+    @Transform(({ value }) => value === true || value === 'true')
+    @IsBoolean()
+    @IsOptional()
+    emailConsent?: boolean;
+
+    @Transform(({ value }) => value === true || value === 'true')
+    @IsBoolean()
+    @IsOptional()
+    smsConsent?: boolean;
+
+    @IsString()
+    @IsOptional()
+    consentTextVersion?: string;
+
+    @IsString()
+    @IsOptional()
+    utmSource?: string;
+
+    @IsString()
+    @IsOptional()
+    utmMedium?: string;
+
+    @IsString()
+    @IsOptional()
+    utmCampaign?: string;
+
+    @IsString()
+    @IsOptional()
+    utmContent?: string;
+
+    @IsString()
+    @IsOptional()
+    ref?: string;
 }
 
 export class ForgotPasswordDto {

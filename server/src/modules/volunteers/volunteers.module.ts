@@ -16,6 +16,7 @@ import { ActivityTemplate } from './entities/activity-template.entity';
 import { VolunteerHourLog } from './entities/volunteer-hour-log.entity';
 import { PublicVolunteerRolesController } from './public-volunteer-roles.controller';
 import { ChaptersModule } from '../chapters/chapters.module';
+import { IntegrationsModule } from '../integrations/integrations.module';
 
 @Module({
     imports: [
@@ -33,6 +34,7 @@ import { ChaptersModule } from '../chapters/chapters.module';
             ActivityTemplate,
         ]),
         ChaptersModule,
+        IntegrationsModule,
     ],
     controllers: [VolunteersController, PublicVolunteerRolesController],
     providers: [VolunteersService, VolunteerGuard],

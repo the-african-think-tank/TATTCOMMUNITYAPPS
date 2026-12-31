@@ -6,6 +6,7 @@ import {
     ForbiddenException,
     Logger,
     NotFoundException,
+    Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/sequelize';
@@ -25,6 +26,8 @@ import { Chapter } from '../../chapters/entities/chapter.entity';
 import { ProfessionalInterest } from '../../interests/entities/interest.entity';
 import { CommunityIndustry } from '../../industries/entities/industry.entity';
 import { archiveSoftDeletedUserEmail } from '../users/archive-soft-deleted-user-email';
+import { MemberIntegrationService } from '../../integrations/member-integration.service';
+import { normalizePhoneToE164 } from '../../integrations/phone.util';
 
 export interface AuthResponse {
     access_token: string;
@@ -60,6 +63,7 @@ export class AuthService {
         private twoFactorService: TwoFactorService,
         private settingsService: SystemSettingsService,
         private configService: ConfigService,
+        @Optional() private memberIntegration?: MemberIntegrationService,
     ) { }
 
     private async getStripe() {
@@ -468,6 +472,17 @@ export class AuthService {
 
         const hashedPassword = await bcrypt.hash(dto.password, 12);
 
+        let normalizedPhone: string | null = null;
+        if (dto.phone) {
+            normalizedPhone = normalizePhoneToE164(dto.phone);
+            if (!normalizedPhone) {
+                throw new BadRequestException('Phone number must be stored in E.164 format, for example +12145550123.');
+            }
+        }
+        if (dto.smsConsent && !normalizedPhone) {
+            throw new BadRequestException('SMS consent requires a phone number.');
+        }
+
         await archiveSoftDeletedUserEmail(this.userRepository, dto.email);
 
         let user: User;
@@ -507,10 +522,48 @@ export class AuthService {
 
         await this.securityPolicyService.recordPasswordChange(user.id, hashedPassword, policy);
 
+        try {
+            if (typeof user.reload === 'function') {
+                await user.reload();
+            }
+            if (this.memberIntegration) {
+                await this.memberIntegration.applySignupFields(user, {
+                    phone: normalizedPhone,
+                    emailConsent: dto.emailConsent,
+                    smsConsent: dto.smsConsent,
+                    source: {
+                        utmSource: dto.utmSource,
+                        utmMedium: dto.utmMedium,
+                        utmCampaign: dto.utmCampaign,
+                        utmContent: dto.utmContent,
+                        ref: dto.ref,
+                    },
+                });
+                const paidValue = dto.communityTier !== CommunityTier.FREE
+                    ? await this.lookupPaidSignupValue(dto.communityTier, dto.billingCycle)
+                    : undefined;
+                await this.memberIntegration.onAccountCreated(
+                    user,
+                    paidValue != null ? { value: paidValue, currency: 'USD' } : undefined,
+                );
+            }
+        } catch (integrationError) {
+            this.logger.error(`Signup integration queue failed for ${user.email}: ${(integrationError as Error).message}`);
+        }
+
         // Send branded welcome email to new community member
         this.mailService.sendCommunityWelcomeEmail(user.email, user.firstName, user.communityTier);
 
         return this.generateAuthResponse(user);
+    }
+
+    private async lookupPaidSignupValue(tier: CommunityTier, cycle?: 'MONTHLY' | 'YEARLY'): Promise<number> {
+        const fallback: Record<string, { MONTHLY: number; YEARLY: number }> = {
+            [CommunityTier.UBUNTU]: { MONTHLY: 24.99, YEARLY: 249.90 },
+            [CommunityTier.IMANI]: { MONTHLY: 49.99, YEARLY: 499.90 },
+            [CommunityTier.KIONGOZI]: { MONTHLY: 99.99, YEARLY: 999.90 },
+        };
+        return fallback[tier]?.[cycle || 'MONTHLY'] ?? 0;
     }
 
     // ─── FORGOT PASSWORD ────────────────────────────────────────────────────
@@ -598,7 +651,9 @@ export class AuthService {
                 'connectionPreference', 'expertise', 'businessName', 'businessRole',
                 'businessProfileLink', 'professionalHighlight', 'location', 'deletionRequestedAt',
                 'linkedInProfileUrl', 'hasAutoPayEnabled', 'countryOfOrigin', 'countryOfResidence', 'dateOfBirth',
-                'pendingTier', 'subscriptionExpiresAt', 'billingCycle'
+                'pendingTier', 'subscriptionExpiresAt', 'billingCycle',
+                'phone', 'phoneNumber', 'emailConsent', 'smsConsent', 'consentTimestamp', 'consentTextVersion',
+                'createdAt', 'paidStartedAt', 'sourceUtmCampaign', 'sourceRef', 'sourceFirstTouch',
             ],
 
             include: [
@@ -627,6 +682,7 @@ export class AuthService {
             plain.industryName = (plain.industry as any).name;
         }
         delete plain.industry;
+        plain.phone = plain.phone || plain.phoneNumber || null;
         return plain;
     }
 

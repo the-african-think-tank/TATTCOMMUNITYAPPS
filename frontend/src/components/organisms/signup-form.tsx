@@ -14,6 +14,10 @@ import { Eye, EyeOff, CheckCircle, XCircle, AlertTriangle, ShieldCheck, Loader2 
 import { useHibpCheck } from "@/hooks/use-hibp-check";
 import { TermsModal } from "@/components/shared/terms-modal";
 import { analytics } from "@/lib/analytics";
+import { PhoneConsentFields } from "@/components/molecules/phone-consent-fields";
+import { composeE164 } from "@/constants/dial-codes";
+import { CONSENT_TEXT_VERSION } from "@/lib/consent";
+import { captureSourceFromLocation, readStoredSource } from "@/lib/source-attribution";
 
 // ─── Password validation rules ───────────────────────────────────────────────
 const PASSWORD_RULES = [
@@ -178,6 +182,10 @@ export function SignupForm() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [termsModalOpen, setTermsModalOpen] = useState(false);
   const [termsAgreed, setTermsAgreed] = useState(false);
+  const [phoneCountryIso, setPhoneCountryIso] = useState("US");
+  const [phoneNational, setPhoneNational] = useState("");
+  const [emailConsent, setEmailConsent] = useState(false);
+  const [smsConsent, setSmsConsent] = useState(false);
 
   // HIBP breach check
   const hibp = useHibpCheck();
@@ -193,6 +201,10 @@ export function SignupForm() {
   });
 
   const passwordValue = watch("password") || "";
+
+  useEffect(() => {
+    captureSourceFromLocation();
+  }, []);
 
   // Trigger HIBP check whenever the password field changes
   useEffect(() => {
@@ -219,12 +231,28 @@ export function SignupForm() {
     setIsLoading(true);
     setError(null);
     try {
+      const phone = composeE164(phoneCountryIso, phoneNational);
+      if (phoneNational.trim() && !phone) {
+        setError("Please enter a valid phone number for the selected country.");
+        setIsLoading(false);
+        return;
+      }
+      const source = readStoredSource() || captureSourceFromLocation();
       const response = await api.post("/auth/signup/community", {
         firstName: data.firstName.trim(),
         lastName: data.lastName.trim(),
         email: data.email.trim().toLowerCase(),
         password: data.password,
         communityTier: "FREE",
+        phone: phone || undefined,
+        emailConsent,
+        smsConsent: Boolean(phone && smsConsent),
+        consentTextVersion: CONSENT_TEXT_VERSION,
+        utmSource: source?.utmSource,
+        utmMedium: source?.utmMedium,
+        utmCampaign: source?.utmCampaign,
+        utmContent: source?.utmContent,
+        ref: source?.ref,
       });
 
       if (response.data.message) {
@@ -416,6 +444,17 @@ export function SignupForm() {
             </span>
           </div>
         </div>
+
+        <PhoneConsentFields
+          countryIso={phoneCountryIso}
+          nationalNumber={phoneNational}
+          emailConsent={emailConsent}
+          smsConsent={smsConsent}
+          onCountryIsoChange={setPhoneCountryIso}
+          onNationalNumberChange={setPhoneNational}
+          onEmailConsentChange={setEmailConsent}
+          onSmsConsentChange={setSmsConsent}
+        />
 
         <TermsModal
           open={termsModalOpen}
