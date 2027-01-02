@@ -5,6 +5,7 @@ import { Broadcast, BroadcastAudience, BroadcastStatus } from '../entities/broad
 import { User } from '../../iam/entities/user.entity';
 import { Notification, NotificationType } from '../entities/notification.entity';
 import { SystemRole, CommunityTier } from '../../iam/enums/roles.enum';
+import { Chapter } from '../../chapters/entities/chapter.entity';
 import { MailService } from '../../../common/mail/mail.service';
 import { Cron, CronExpression } from '@nestjs/schedule';
 
@@ -16,6 +17,7 @@ export class BroadcastsService {
         @InjectModel(Broadcast) private broadcastRepo: typeof Broadcast,
         @InjectModel(User) private userRepo: typeof User,
         @InjectModel(Notification) private notificationRepo: typeof Notification,
+        @InjectModel(Chapter) private chapterRepo: typeof Chapter,
         private mailService: MailService,
     ) { }
 
@@ -82,7 +84,12 @@ export class BroadcastsService {
         } else if (broadcast.audienceType === BroadcastAudience.TIER_SPECIFIC) {
             userWhere.communityTier = broadcast.targetTier;
         } else if (broadcast.audienceType === BroadcastAudience.CHAPTER_SPECIFIC) {
-            userWhere.chapterId = broadcast.targetChapterId;
+            const targetChapter = broadcast.targetChapterId
+                ? await this.chapterRepo.findByPk(broadcast.targetChapterId, { attributes: ['code'] })
+                : null;
+            if (targetChapter?.code !== '1007') {
+                userWhere.chapterId = broadcast.targetChapterId;
+            }
         }
 
         const recipients = await this.userRepo.findAll({ where: userWhere });

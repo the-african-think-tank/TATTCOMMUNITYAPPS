@@ -46,9 +46,9 @@ export class VolunteerActivity extends Model<VolunteerActivity> {
     @ForeignKey(() => User)
     @Column({
         type: DataType.UUID,
-        allowNull: false,
+        allowNull: true,
     })
-    assignedToId: string;
+    assignedToId: string | null;
 
     @BelongsTo(() => User, 'assignedToId')
     volunteer: User;

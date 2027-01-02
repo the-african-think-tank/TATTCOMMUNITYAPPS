@@ -356,6 +356,47 @@ export class MailService {
     }
   }
 
+  async sendVolunteerActivityAssignmentEmail(
+    email: string,
+    firstName: string,
+    title: string,
+    description: string,
+    dueDate: Date,
+    estimatedHours: number,
+  ) {
+    const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (character) => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;',
+    })[character]);
+    const safeTitle = escapeHtml(title);
+    const safeDescription = escapeHtml(description);
+    const safeFirstName = escapeHtml(firstName);
+    const dueDateLabel = new Date(dueDate).toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    });
+
+    return this.sendResendEmail({
+      to: email,
+      subject: `New volunteer activity assigned: ${title}`,
+      text: `Hi ${firstName},\n\nYou have been assigned "${title}".\n\n${description}\n\nDue date: ${dueDateLabel}\nEstimated time: ${estimatedHours} hours.`,
+      html: `
+        <div style="font-family:Arial,sans-serif;line-height:1.6;color:#202124">
+          <h2>New volunteer activity assigned</h2>
+          <p>Hi ${safeFirstName},</p>
+          <p>You have been assigned <strong>${safeTitle}</strong>.</p>
+          <p>${safeDescription}</p>
+          <p><strong>Due date:</strong> ${dueDateLabel}<br>
+          <strong>Estimated time:</strong> ${estimatedHours} hours</p>
+        </div>
+      `,
+    });
+  }
+
   async sendDailyDigest(email: string, firstName: string, platformPosts: number, chapterPosts: number, chapterName?: string) {
     try {
       await this.sendResendEmail({

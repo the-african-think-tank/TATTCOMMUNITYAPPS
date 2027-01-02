@@ -4,7 +4,7 @@ import { BusinessDirectoryService } from './business-directory.service';
 import { BusinessPartner } from './entities/business-partner.entity';
 import { Partnership } from '../partnerships/entities/partnership.entity';
 import { MailService } from '../../common/mail/mail.service';
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 
 describe('BusinessDirectoryService', () => {
   let service: BusinessDirectoryService;
@@ -153,6 +153,53 @@ describe('BusinessDirectoryService', () => {
         status: 'APPROVED',
       }));
       expect(mailService.sendBusinessApprovedEmail).toHaveBeenCalled();
+    });
+  });
+
+  describe('updateMyBusinessProfile', () => {
+    it("updates only the authenticated user's existing business profile fields", async () => {
+      const existingBiz = { ...mockBusinessPartner, update: jest.fn().mockResolvedValue(true) };
+      const dto = { name: 'Updated Business' };
+      mockBusinessPartnerModel.findOne.mockResolvedValue(existingBiz);
+
+      await service.updateMyBusinessProfile('user-123', dto, 'STANDARD');
+
+      expect(model.findOne).toHaveBeenCalledWith({ where: { submittedById: 'user-123' } });
+      expect(existingBiz.update).toHaveBeenCalledWith(dto);
+    });
+
+    it('creates a Kiongozi profile when none exists and required profile fields are provided', async () => {
+      mockBusinessPartnerModel.findOne.mockResolvedValue(null);
+      const dto = {
+        name: 'New Business',
+        category: 'Technology',
+        locationText: 'Nairobi, Kenya',
+        perkOffer: 'Member discount',
+        contactEmail: 'owner@example.com',
+      };
+      mockBusinessPartnerModel.create.mockResolvedValue({
+        ...mockBusinessPartner,
+        ...dto,
+        status: 'APPROVED',
+      });
+
+      await service.updateMyBusinessProfile('user-123', dto, 'KIONGOZI');
+
+      expect(model.create).toHaveBeenCalledWith({
+        ...dto,
+        missionAlignment: '',
+        submittedById: 'user-123',
+        status: 'APPROVED',
+      });
+      expect(mailService.sendBusinessApprovedEmail).toHaveBeenCalled();
+    });
+
+    it('requires the minimum profile fields before creating a profile', async () => {
+      mockBusinessPartnerModel.findOne.mockResolvedValue(null);
+
+      await expect(service.updateMyBusinessProfile('user-123', { name: 'New Business' }, 'KIONGOZI'))
+        .rejects.toThrow(BadRequestException);
+      expect(model.create).not.toHaveBeenCalled();
     });
   });
 

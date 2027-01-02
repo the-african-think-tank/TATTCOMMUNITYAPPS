@@ -25,10 +25,11 @@ export class ChaptersController {
     @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.REGIONAL_ADMIN)
     @Get('all-activities')
     async getAllActivities(
+        @Request() req,
         @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
         @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
     ) {
-        return this.chaptersService.getAllActivities(page, limit);
+        return this.chaptersService.getAllActivities(page, limit, req.user);
     }
 
     @ApiOperation({ summary: 'Get all chapters' })
@@ -53,8 +54,8 @@ export class ChaptersController {
     @UseGuards(JwtAuthGuard, RolesGuard)
     @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.REGIONAL_ADMIN)
     @Get(':id/dashboard-overview')
-    async getDashboardOverview(@Param('id') id: string) {
-        return this.chaptersService.getChapterDashboardOverview(id);
+    async getDashboardOverview(@Param('id') id: string, @Request() req) {
+        return this.chaptersService.getChapterDashboardOverview(id, req.user);
     }
 
     @ApiBearerAuth()
@@ -78,7 +79,7 @@ export class ChaptersController {
     ) {
         const pageNum = page ? parseInt(page, 10) : 1;
         const limitNum = limit ? parseInt(limit, 10) : 20;
-        return this.chaptersService.getChapterMembers(id, req.user?.id, excludeSelf === 'true', {
+        return this.chaptersService.getChapterMembers(id, req.user, excludeSelf === 'true', {
             search,
             tier,
             page: pageNum,
@@ -92,10 +93,10 @@ export class ChaptersController {
     @UseGuards(JwtAuthGuard, RolesGuard)
     @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.REGIONAL_ADMIN)
     @Get(':id/volunteers')
-    async getVolunteers(@Param('id') id: string) {
+    async getVolunteers(@Param('id') id: string, @Request() req) {
         this.logger.log(`Fetching volunteers for chapter: ${id}`);
         try {
-            const result = await this.chaptersService.getChapterVolunteers(id);
+            const result = await this.chaptersService.getChapterVolunteers(id, req.user);
             this.logger.log(`Successfully fetched volunteers for ${id}`);
             return result;
         } catch (error) {
@@ -113,11 +114,12 @@ export class ChaptersController {
     @Get(':id/activities')
     async getActivities(
         @Param('id') id: string,
+        @Request() req,
         @Query('page', new DefaultValuePipe(1), ParseIntPipe) page: number,
         @Query('limit', new DefaultValuePipe(20), ParseIntPipe) limit: number,
         @Query('visibility') visibility?: string,
     ) {
-        return this.chaptersService.getChapterActivities(id, page, limit, visibility);
+        return this.chaptersService.getChapterActivities(id, page, limit, visibility, req.user);
     }
 
     @ApiBearerAuth()
@@ -143,8 +145,10 @@ export class ChaptersController {
     @ApiParam({ name: 'id', format: 'uuid' })
     @UseGuards(JwtAuthGuard)
     @Get(':id')
-    async findOne(@Param('id') id: string) {
-        return this.chaptersService.getChapterById(id);
+    async findOne(@Param('id') id: string, @Request() req) {
+        const chapter = await this.chaptersService.getChapterById(id);
+        this.chaptersService.assertRegionalChapterAccess(chapter, req.user);
+        return chapter;
     }
 
     @ApiBearerAuth()

@@ -45,9 +45,11 @@ interface Event {
     title: string;
     description: string;
     dateTime: string;
+    endDateTime?: string | null;
     timezone?: string;
-    type: "EVENT" | "MIXER" | "WORKSHOP";
+    type: "EVENT" | "MIXER" | "WORKSHOP" | "PARTNER_EVENT";
     imageUrl?: string;
+    externalEventUrl?: string | null;
     isForAllMembers: boolean;
     basePrice: number;
     locations: Array<{
@@ -105,6 +107,8 @@ export default function AdminEventsPage() {
         title: "",
         description: "",
         dateTime: "",
+        endDateTime: "",
+        externalEventUrl: "",
         timezone: "America/Los_Angeles",
         type: "EVENT",
         basePrice: 0,
@@ -140,6 +144,8 @@ export default function AdminEventsPage() {
             const payload = {
                 ...form,
                 dateTime: toUtcIso(form.dateTime, form.timezone),
+                endDateTime: form.endDateTime ? toUtcIso(form.endDateTime, form.timezone) : null,
+                externalEventUrl: form.externalEventUrl || null,
             };
             if (isEditMode && editingEventId) {
                 await api.patch(`/events/${editingEventId}`, payload);
@@ -155,6 +161,8 @@ export default function AdminEventsPage() {
                 title: "",
                 description: "",
                 dateTime: "",
+                endDateTime: "",
+                externalEventUrl: "",
                 timezone: "America/Los_Angeles",
                 type: "EVENT",
                 basePrice: 0,
@@ -208,6 +216,8 @@ export default function AdminEventsPage() {
             title: event.title,
             description: event.description,
             dateTime: toNativeDateTimeInput(event.dateTime, normTz),
+            endDateTime: event.endDateTime ? toNativeDateTimeInput(event.endDateTime, normTz) : "",
+            externalEventUrl: event.externalEventUrl || "",
             timezone: normTz,
             type: event.type,
             basePrice: event.basePrice,
@@ -273,6 +283,7 @@ export default function AdminEventsPage() {
     const getTypeBadgeClass = (type: string) => {
         if (type === "MIXER") return "bg-tatt-yellow/20 text-tatt-bronze-dark";
         if (type === "WORKSHOP") return "bg-tatt-lime-light text-tatt-lime-dark";
+        if (type === "PARTNER_EVENT") return "bg-sky-500/10 text-sky-700";
         return "bg-tatt-green-deep/10 text-tatt-green-deep";
     };
 
@@ -322,6 +333,8 @@ export default function AdminEventsPage() {
                                 title: "",
                                 description: "",
                                 dateTime: "",
+                                endDateTime: "",
+                                externalEventUrl: "",
                                 timezone: "America/Los_Angeles",
                                 type: "EVENT",
                                 basePrice: 0,
@@ -580,9 +593,11 @@ export default function AdminEventsPage() {
                                                 <div className="flex flex-col gap-0.5 mb-1">
                                                     <span className="text-[10px] font-black tracking-widest text-tatt-lime uppercase">
                                                         Native: {formatInTimezone(event.dateTime, event.timezone || 'America/Los_Angeles')}
+                                                        {event.endDateTime && ` – ${formatInTimezone(event.endDateTime, event.timezone || 'America/Los_Angeles')}`}
                                                     </span>
                                                     <span className="text-[10px] font-bold tracking-wider text-white/60">
                                                         Local: {formatLocalTime(event.dateTime)}
+                                                        {event.endDateTime && ` – ${formatLocalTime(event.endDateTime)}`}
                                                     </span>
                                                 </div>
                                                 <h4 className="text-sm font-bold group-hover:text-tatt-lime transition-colors">{event.title}</h4>
@@ -693,9 +708,11 @@ export default function AdminEventsPage() {
                                                 <td className="px-8 py-6">
                                                     <div className="text-xs font-bold text-foreground">
                                                         Native: {formatInTimezone(event.dateTime, event.timezone || 'America/Los_Angeles')}
+                                                        {event.endDateTime && ` – ${formatInTimezone(event.endDateTime, event.timezone || 'America/Los_Angeles')}`}
                                                     </div>
                                                     <div className="text-[10px] text-tatt-lime font-bold mt-1">
                                                         Local: {formatLocalTime(event.dateTime)}
+                                                        {event.endDateTime && ` – ${formatLocalTime(event.endDateTime)}`}
                                                     </div>
                                                 </td>
                                                 <td className="px-8 py-6">
@@ -707,7 +724,7 @@ export default function AdminEventsPage() {
                                                 </td>
                                                 <td className="px-8 py-6">
                                                     <span className={`px-2 py-1 rounded-[4px] text-[9px] font-black uppercase tracking-widest ${getTypeBadgeClass(event.type)}`}>
-                                                        {event.type}
+                                                        {event.type === "PARTNER_EVENT" ? "PARTNER EVENT" : event.type}
                                                     </span>
                                                 </td>
                                                 <td className="px-8 py-6">
@@ -764,7 +781,7 @@ export default function AdminEventsPage() {
                         </div>
                         <form onSubmit={handleCreateEvent} className="p-8 space-y-8 flex-1 overflow-y-auto custom-scrollbar scrollbar-hide">
                             <div className="space-y-1">
-                                <label className="text-sm font-bold">Event Title</label>
+                                <label className="text-sm font-bold">Event Title*</label>
                                 <input
                                     required
                                     value={form.title}
@@ -784,9 +801,9 @@ export default function AdminEventsPage() {
                                     placeholder="Tell members about the event..."
                                 />
                             </div>
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
                                 <div className="space-y-1">
-                                    <label className="text-sm font-bold">Date & Time</label>
+                                    <label className="text-sm font-bold">Start Date & Time*</label>
                                     <input
                                         required
                                         type="datetime-local"
@@ -796,7 +813,17 @@ export default function AdminEventsPage() {
                                     />
                                 </div>
                                 <div className="space-y-1">
-                                    <label className="text-sm font-bold">Event Timezone</label>
+                                    <label className="text-sm font-bold">End Date & Time</label>
+                                    <input
+                                        type="datetime-local"
+                                        min={form.dateTime || undefined}
+                                        value={form.endDateTime}
+                                        onChange={e => setForm({ ...form, endDateTime: e.target.value })}
+                                        className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-tatt-lime cursor-pointer"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-sm font-bold">Event Timezone*</label>
                                     <select
                                         value={form.timezone}
                                         onChange={e => setForm({ ...form, timezone: e.target.value })}
@@ -813,7 +840,7 @@ export default function AdminEventsPage() {
                                     </select>
                                 </div>
                                 <div className="space-y-1">
-                                    <label className="text-sm font-bold">Event Type</label>
+                                    <label className="text-sm font-bold">Event Type*</label>
                                     <select
                                         value={form.type}
                                         onChange={e => setForm({ ...form, type: e.target.value as any })}
@@ -822,8 +849,19 @@ export default function AdminEventsPage() {
                                         <option value="EVENT">General Event</option>
                                         <option value="MIXER">Mixer</option>
                                         <option value="WORKSHOP">Workshop</option>
+                                        <option value="PARTNER_EVENT">Partner Event</option>
                                     </select>
                                 </div>
+                            </div>
+                            <div className="space-y-1">
+                                <label className="text-sm font-bold">External Event Link</label>
+                                <input
+                                    type="url"
+                                    value={form.externalEventUrl}
+                                    onChange={e => setForm({ ...form, externalEventUrl: e.target.value })}
+                                    placeholder="https://partner.example.com/event"
+                                    className="w-full bg-background border border-border rounded-xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-tatt-lime"
+                                />
                             </div>
                             <div className="grid grid-cols-2 gap-4">
                                 <div className="space-y-1">
@@ -836,7 +874,7 @@ export default function AdminEventsPage() {
                                     />
                                 </div>
                                 <div className="space-y-1">
-                                    <label className="text-sm font-bold">Visibility</label>
+                                    <label className="text-sm font-bold">Visibility*</label>
                                     <select
                                         value={form.isForAllMembers ? "true" : "false"}
                                         onChange={e => setForm({ ...form, isForAllMembers: e.target.value === "true" })}
@@ -854,7 +892,7 @@ export default function AdminEventsPage() {
 
                             {!form.isForAllMembers && (
                                 <div className="space-y-2">
-                                    <label className="text-sm font-bold">Target Tiers (Select at least one)</label>
+                                    <label className="text-sm font-bold">Minimum Target Tiers (selected tier and higher qualify)</label>
                                     <div className="flex flex-wrap gap-2">
                                         {["FREE", "UBUNTU", "IMANI", "KIONGOZI"].map(tier => (
                                             <button
@@ -1117,7 +1155,9 @@ function EventCard({
 }) {
     const eventDateStr = dayjs(event.dateTime).format("MMM D, YYYY");
     const nativeTimeOnly = dayjs(event.dateTime).tz(event.timezone || 'America/Los_Angeles').format("h:mm A z");
+    const nativeEndTimeOnly = event.endDateTime ? dayjs(event.endDateTime).tz(event.timezone || 'America/Los_Angeles').format("h:mm A z") : null;
     const localTimeOnly = formatLocalTimeString(event.dateTime);
+    const localEndTimeOnly = event.endDateTime ? formatLocalTimeString(event.endDateTime) : null;
     const primaryLocation = event.locations?.[0];
     const fullAddress = primaryLocation?.address || "Global Virtual Event";
     const chapterName = primaryLocation?.chapter?.name || "Global Network";
@@ -1144,7 +1184,7 @@ function EventCard({
                     {/* Top Badges */}
                     <div className="absolute top-4 left-4 z-10 flex flex-wrap gap-2">
                         <span className="px-3 py-1 bg-tatt-black/80 backdrop-blur-md text-tatt-lime text-[9px] font-black uppercase tracking-widest rounded-full border border-tatt-lime/20 shadow-md">
-                            {event.type}
+                            {event.type === "PARTNER_EVENT" ? "PARTNER EVENT" : event.type}
                         </span>
                         {isChapterEvent ? (
                             <span className="px-3 py-1 bg-emerald-500/20 text-emerald-300 text-[9px] font-black uppercase tracking-widest rounded-full border border-emerald-500/30 shadow-md flex items-center gap-1">
@@ -1218,9 +1258,9 @@ function EventCard({
                         </div>
                         <div className="flex items-center gap-2.5 font-medium text-tatt-gray flex-wrap">
                             <Clock size={15} className="text-tatt-lime shrink-0" />
-                            <span className="text-tatt-lime font-bold">{nativeTimeOnly}</span>
+                            <span className="text-tatt-lime font-bold">{nativeTimeOnly}{nativeEndTimeOnly && ` – ${nativeEndTimeOnly}`}</span>
                             <span className="opacity-40">•</span>
-                            <span className="text-foreground/80 font-medium">{localTimeOnly} Local</span>
+                            <span className="text-foreground/80 font-medium">{localTimeOnly}{localEndTimeOnly && ` – ${localEndTimeOnly}`} Local</span>
                         </div>
                     </div>
 

@@ -23,6 +23,7 @@ import {
 import dayjs, { formatLocalTimeString } from "@/lib/dayjs";
 import type { EventItem } from "@/types/events";
 import { analytics } from "@/lib/analytics";
+import { hasEventTierAccess } from "@/lib/membership-access";
 
 
 function formatDate(dateTime: string) {
@@ -43,6 +44,7 @@ function typeLabel(type: string): string {
         case "WORKSHOP": return "Regional Workshop";
         case "MIXER": return "Community Mixer";
         case "EVENT": return "Strategy Intensive";
+        case "PARTNER_EVENT": return "Partner Event";
         default: return type;
     }
 }
@@ -160,24 +162,19 @@ export default function EventDetailPage() {
         const bPrice = Number(event.basePrice || 0);
         if (!user) return bPrice;
 
-        if (user.communityTier === "KIONGOZI") return 0;
-
-        if (user.communityTier === "IMANI") {
+        if (user.communityTier === "IMANI" || user.communityTier === "KIONGOZI") {
             if (event.type === "WORKSHOP") return 0;
-            if (event.type === "MIXER") return bPrice * 0.75;
         }
 
-        if (user.communityTier === "UBUNTU") {
-            return bPrice * 0.85;
-        }
-
-        return bPrice;
+        return bPrice * 0.75;
     };
 
     const price = calculatePrice();
-    const isPast = event?.dateTime ? dayjs(event.dateTime).isBefore(dayjs()) : false;
+    const isPast = event?.dateTime
+        ? dayjs(event.endDateTime || event.dateTime).isBefore(dayjs())
+        : false;
     const isConcluded = Boolean(event?.isArchived || isPast);
-    const isEligible = event.isForAllMembers || (event.targetMembershipTiers && event.targetMembershipTiers.includes(user?.communityTier || ""));
+    const isEligible = event.isForAllMembers || hasEventTierAccess(user?.communityTier, event.targetMembershipTiers);
     const isAlreadyRegistered = registrationDone || (!!user && attendees.some(reg => reg.userId === user.id || reg.user?.id === user.id));
 
     return (
@@ -245,7 +242,10 @@ export default function EventDetailPage() {
                                 </div>
                                 <div className="flex items-center gap-3">
                                     <Clock className="h-5 w-5 text-tatt-lime shrink-0" />
-                                    <span>{formatTime(event.dateTime)}</span>
+                                    <span>
+                                        {formatTime(event.dateTime)}
+                                        {event.endDateTime && ` – ${formatTime(event.endDateTime)}`}
+                                    </span>
                                 </div>
                                 <div className="flex items-center gap-3 sm:col-span-2">
                                     {isVirtual ? (
@@ -356,7 +356,7 @@ export default function EventDetailPage() {
                                                 <Lock className="size-10 text-red-500 mx-auto" />
                                                 <h3 className="text-sm font-black uppercase tracking-widest text-red-500">Tier Restriction</h3>
                                                 <p className="text-xs font-medium text-tatt-gray italic">
-                                                    This gathering is exclusive to {event.targetMembershipTiers?.join(", ")} members. Upgrade your tier to gain access.
+                                                    This gathering requires {event.targetMembershipTiers?.join(", ") || "an eligible"} membership tier or higher. Upgrade your tier to gain access.
                                                 </p>
                                                 <Link 
                                                     href="/dashboard/upgrade"
@@ -379,6 +379,16 @@ export default function EventDetailPage() {
                                                         <p className="text-[10px] font-black text-tatt-lime uppercase tracking-widest mt-2 bg-tatt-lime/10 px-3 py-1 rounded-full border border-tatt-lime/20">
                                                             {Math.round((1 - price/event.basePrice) * 100)}% Member Discount Applied
                                                         </p>
+                                                    )}
+                                                    {isEligible && event.externalEventUrl && !isConcluded && (
+                                                        <a
+                                                            href={event.externalEventUrl}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="mt-4 flex items-center justify-center gap-2 w-full py-3 border border-tatt-lime text-tatt-lime font-bold rounded-lg hover:bg-tatt-lime/10"
+                                                        >
+                                                            Visit Partner Event <ExternalLink className="h-4 w-4" />
+                                                        </a>
                                                     )}
                                                 </div>
 

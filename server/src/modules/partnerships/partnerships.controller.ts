@@ -14,6 +14,7 @@ import { JwtAuthGuard } from '../iam/auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { SystemRole } from '../iam/enums/roles.enum';
+import { hasPartnershipTierAccess } from '../iam/utils/membership-access';
 
 @ApiTags('Promotions & Partnerships')
 @ApiBearerAuth()
@@ -22,17 +23,38 @@ import { SystemRole } from '../iam/enums/roles.enum';
 export class PartnershipController {
     constructor(private readonly partnershipService: PartnershipService) { }
 
+    private toMemberPartnershipResponse(partnership: any, user: any) {
+        const data = partnership.toJSON();
+        const tier = String(user.communityTier || 'FREE').toUpperCase();
+        const isStaff = user.systemRole && user.systemRole !== SystemRole.COMMUNITY_MEMBER;
+        const isLocked = !isStaff &&
+            !hasPartnershipTierAccess(tier, data.tierAccess);
+
+        if (!isLocked) {
+            return { ...data, isLocked: false };
+        }
+
+        const visiblePartnership = { ...data };
+        delete visiblePartnership.redemptionLink;
+        delete visiblePartnership.redemptionInstructions;
+        delete visiblePartnership.contactName;
+        delete visiblePartnership.contactPosition;
+        delete visiblePartnership.email;
+        delete visiblePartnership.phone;
+        return { ...visiblePartnership, isLocked: true };
+    }
+
     // ──────────────────────────────────────────────────────────────────────────
     // POST /partnerships
     // ──────────────────────────────────────────────────────────────────────────
     @Post()
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @ApiOperation({
         summary: 'Create a new corporate partnership',
         description:
             'Registers a new partner organisation in the TATT Benefits Hub. Each partnership is ' +
             'tied to specific membership tiers via `tierAccess` and can optionally define per-tier ' +
-            'quota caps in `tierQuotas`. Only ADMIN and SUPERADMIN roles may create partnerships.',
+            'quota caps in `tierQuotas`. ADMIN, SUPERADMIN, and CONTENT_ADMIN roles may create partnerships.',
     })
     @ApiBody({ type: CreatePartnershipDto })
     @ApiResponse({
@@ -79,7 +101,7 @@ export class PartnershipController {
     // GET /partnerships
     // ──────────────────────────────────────────────────────────────────────────
     @Get()
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.SALES)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.SALES, SystemRole.CONTENT_ADMIN)
     @ApiOperation({
         summary: 'List all partnerships',
         description:
@@ -171,21 +193,16 @@ export class PartnershipController {
     async getMyBenefits(@Request() req: any) {
         const user = req.user;
         const partnerships = await this.partnershipService.findAll({});
-
-        return partnerships.map(p => {
-            const isAvailable = p.tierAccess.includes(user.communityTier || 'FREE');
-            return {
-                ...p.toJSON(),
-                isLocked: !isAvailable,
-            };
-        });
+        return partnerships.map(partnership =>
+            this.toMemberPartnershipResponse(partnership, user),
+        );
     }
 
     // ──────────────────────────────────────────────────────────────────────────
     // GET /partnerships/stats
     // ──────────────────────────────────────────────────────────────────────────
     @Get('stats')
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @ApiOperation({
         summary: 'Get partnership hub statistics',
         description:
@@ -218,7 +235,7 @@ export class PartnershipController {
     // GET /partnerships/:id
     // ──────────────────────────────────────────────────────────────────────────
     @Get(':id')
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.SALES, SystemRole.COMMUNITY_MEMBER)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.SALES, SystemRole.CONTENT_ADMIN, SystemRole.COMMUNITY_MEMBER)
     @ApiOperation({
         summary: 'Get details of a specific partnership',
         description:
@@ -269,11 +286,9 @@ export class PartnershipController {
         if (user.systemRole === 'COMMUNITY_MEMBER') {
             const userTier = user.communityTier || 'FREE';
             const tierQuota = (partnership as any).tierQuotas?.[userTier] ?? 0;
-
             return {
-                ...(partnership as any).toJSON(),
+                ...this.toMemberPartnershipResponse(partnership, user),
                 currentTierQuota: tierQuota,
-                isLocked: !(partnership as any).tierAccess.includes(userTier),
             };
         }
 
@@ -284,7 +299,7 @@ export class PartnershipController {
     // PATCH /partnerships/:id
     // ──────────────────────────────────────────────────────────────────────────
     @Patch(':id')
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @ApiOperation({
         summary: 'Update an existing partnership',
         description:
@@ -330,7 +345,7 @@ export class PartnershipController {
     // DELETE /partnerships/:id
     // ──────────────────────────────────────────────────────────────────────────
     @Delete(':id')
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @ApiOperation({
         summary: 'Remove a partnership',
         description:

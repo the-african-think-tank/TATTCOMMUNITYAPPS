@@ -27,7 +27,8 @@ export class InvoiceUpcomingHandler implements IStripeWebhookHandler {
         if (!user) return;
 
         const amount = ((invoice.amount_due || invoice.total || 0) / 100).toFixed(2);
-        const renewalDate = invoice.period_end ? new Date(invoice.period_end * 1000).toLocaleDateString() : 'soon';
+        const renewalTimestamp = invoice.period_start || invoice.period_end;
+        const renewalDate = renewalTimestamp ? new Date(renewalTimestamp * 1000).toLocaleDateString() : 'soon';
 
         // In-app reminder
         await this.notificationsService.create(

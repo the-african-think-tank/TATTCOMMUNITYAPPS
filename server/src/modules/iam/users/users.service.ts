@@ -9,6 +9,7 @@ import { CommunityIndustry } from '../../industries/entities/industry.entity';
 import { UpdateProfileDto, CreateUserWithPasswordDto } from './dto/users.dto';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
+import { archiveSoftDeletedUserEmail } from './archive-soft-deleted-user-email';
 
 @Injectable()
 export class UsersService {
@@ -200,6 +201,7 @@ export class UsersService {
         }
 
         const hashedPassword = await bcrypt.hash(password, 12);
+        await archiveSoftDeletedUserEmail(this.userRepository, dto.email);
 
         const user = await this.userRepository.create({
             firstName: dto.firstName,

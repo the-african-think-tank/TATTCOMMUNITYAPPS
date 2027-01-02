@@ -236,6 +236,7 @@ docker exec -it tatt-postgres-production psql -U postgres -d tatt_db_production
 sudo nginx -t
 sudo systemctl reload nginx
 ```
+The staging and production Nginx virtual hosts must also proxy `/socket.io` to their API ports (5000 and 5001 respectively), forwarding `Upgrade` and `Connection` headers. Without this route, Socket.IO polling is sent to the frontend and returns 404.
 
 ### Check Nginx Logs
 ```bash

@@ -1,8 +1,8 @@
 /**
  * Event types matching backend API (GET /events, GET /events/:id).
- * Backend EventType: EVENT | MIXER | WORKSHOP
+ * Backend EventType: EVENT | MIXER | WORKSHOP | PARTNER_EVENT
  */
-export type EventType = "EVENT" | "MIXER" | "WORKSHOP";
+export type EventType = "EVENT" | "MIXER" | "WORKSHOP" | "PARTNER_EVENT";
 
 export type EventLocation = {
     eventId: string;
@@ -23,8 +23,10 @@ export type EventItem = {
     title: string;
     description: string;
     dateTime: string;
+    endDateTime?: string | null;
     type: EventType;
     imageUrl?: string | null;
+    externalEventUrl?: string | null;
     timezone?: string | null;
     isForAllMembers: boolean;
     targetMembershipTiers?: string[] | null;
@@ -39,6 +41,6 @@ export type EventItem = {
 };
 
 /** UI filter: map to backend type or "ALL" */
-export type EventFilterTab = "ALL" | "WORKSHOP" | "EVENT" | "MIXER";
+export type EventFilterTab = "ALL" | "WORKSHOP" | "EVENT" | "MIXER" | "PARTNER_EVENT";
 
 export type SortOption = "newest" | "oldest" | "title";

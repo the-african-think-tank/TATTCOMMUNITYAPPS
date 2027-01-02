@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/sequelize';
 import Stripe from 'stripe';
 import { IStripeWebhookHandler } from '../interfaces/webhook-handler.interface';
 import { User } from '../../../iam/entities/user.entity';
+import { CommunityTier } from '../../../iam/enums/roles.enum';
 import { StripeClientService } from '../services/stripe-client.service';
 import { BillingTransactionService } from '../../services/billing-transaction.service';
 import { TransactionStatus, TransactionType } from '../../../revenue/entities/financial-transaction.entity';
@@ -41,11 +42,28 @@ export class InvoicePaymentSucceededHandler implements IStripeWebhookHandler {
                 const stripe = await this.stripeClient.getClient();
                 const sub = await stripe.subscriptions.retrieve(subscriptionId);
                 const currentPeriodEnd = (sub as any).current_period_end;
+                let changed = false;
                 if (currentPeriodEnd) {
                     expiresAt = new Date(currentPeriodEnd * 1000);
                     user.subscriptionExpiresAt = expiresAt;
+                    changed = true;
+                }
+
+                const isAutoPayEnabled = !sub.cancel_at_period_end;
+                if (user.hasAutoPayEnabled !== isAutoPayEnabled) {
+                    user.hasAutoPayEnabled = isAutoPayEnabled;
+                    changed = true;
+                }
+                if (sub.cancel_at_period_end && user.pendingTier !== CommunityTier.FREE) {
+                    user.pendingTier = CommunityTier.FREE;
+                    changed = true;
+                } else if (!sub.cancel_at_period_end && user.pendingTier === CommunityTier.FREE) {
+                    user.pendingTier = null;
+                    changed = true;
+                }
+                if (changed) {
                     await user.save();
-                    this.logger.log(`Advanced subscription expiry for ${user.email} to ${expiresAt.toISOString()}`);
+                    this.logger.log(`Synchronized subscription renewal for ${user.email}${expiresAt ? ` through ${expiresAt.toISOString()}` : ''}`);
                 }
             } catch (subErr: any) {
                 this.logger.warn(`Could not retrieve subscription details for invoice ${invoice.id}: ${subErr.message}`);

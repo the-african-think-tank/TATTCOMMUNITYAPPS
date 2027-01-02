@@ -113,6 +113,7 @@ export default function CommunicationsPage() {
 function CommunicationsContent() {
     const searchParams = useSearchParams();
     const initConnectionId = searchParams?.get("connectionId");
+    const initTargetUserId = searchParams?.get("to");
 
     const { user: authUser } = useAuth();
     const [activeTab, setActiveTab] = useState<Tab>("Messages");
@@ -258,7 +259,25 @@ function CommunicationsContent() {
                 setPendingRequests([...incoming, ...sent]);
                 setConversations(convRes.data || []);
 
-                if (initConnectionId) {
+                if (initTargetUserId) {
+                    try {
+                        const { data: initiation } = await api.post(`/messages/admin/initiate/${initTargetUserId}`);
+                        const refreshedConversations = await api.get("/messages/conversations");
+                        const refreshedList = refreshedConversations.data || [];
+                        setConversations(refreshedList);
+                        const targetConversation = refreshedList.find(
+                            (conversation: Conversation) => conversation.connectionId === initiation.connectionId,
+                        );
+                        if (!targetConversation) {
+                            throw new Error("Conversation was created but could not be loaded.");
+                        }
+                        setActiveTab("Messages");
+                        await handleSelectConversation(targetConversation);
+                    } catch (error) {
+                        console.error("Failed to open requested conversation", error);
+                        toast.error("Could not open a conversation with this member.");
+                    }
+                } else if (initConnectionId) {
                     const convToOpen = (convRes.data || []).find((c: any) => c.connectionId === initConnectionId);
                     if (convToOpen) {
                         setActiveTab("Messages");

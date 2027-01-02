@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 
 type VolunteerHeroBannerProps = {
-  /** Custom CTA (e.g. link or button). Default: "Apply Now" anchor to #apply-section */
+  /** Custom CTA (e.g. link or button). Default: "View Roles" anchor to #roles-section */
   cta?: ReactNode;
 };
 
@@ -36,10 +36,10 @@ export function VolunteerHeroBanner({ cta }: VolunteerHeroBannerProps) {
         </p>
         {cta ?? (
           <a
-            href="#apply-section"
+            href="#roles-section"
             className="inline-flex items-center justify-center min-h-[44px] sm:min-h-[48px] px-5 sm:px-6 py-2.5 sm:py-3 bg-tatt-gray text-tatt-white font-bold rounded-lg text-sm hover:bg-tatt-gray/90 transition-colors touch-manipulation"
           >
-            Apply Now
+            View Roles
           </a>
         )}
       </div>

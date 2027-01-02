@@ -6,8 +6,9 @@ import {
     ConnectedSocket,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { Logger } from '@nestjs/common';
+import { Logger, UseFilters } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { SentryGlobalFilter } from '@sentry/nestjs/setup';
 
 @WebSocketGateway({
     cors: { 
@@ -26,6 +27,7 @@ import { JwtService } from '@nestjs/jwt';
     },
     namespace: 'feed',
 })
+@UseFilters(new SentryGlobalFilter())
 export class FeedGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @WebSocketServer()
     server: Server;

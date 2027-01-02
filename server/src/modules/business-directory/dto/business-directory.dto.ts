@@ -157,3 +157,56 @@ export class UpdateBusinessAdminDto {
     @IsOptional()
     locationText?: string;
 }
+
+export class UpdateMyBusinessProfileDto {
+    @ApiProperty({ example: 'Onyx Collective', required: false })
+    @IsString()
+    @IsOptional()
+    name?: string;
+
+    @ApiProperty({ example: 'Architecture & Design', required: false })
+    @IsString()
+    @IsOptional()
+    category?: string;
+
+    @ApiProperty({ example: 'https://onyx.com', required: false })
+    @IsString()
+    @IsOptional()
+    website?: string;
+
+    @ApiProperty({ example: 'Nairobi, Kenya', required: false })
+    @IsString()
+    @IsOptional()
+    locationText?: string;
+
+    @ApiProperty({ example: '15% discount for members', required: false })
+    @IsString()
+    @IsOptional()
+    perkOffer?: string;
+
+    @ApiProperty({ example: 'contact@business.com', required: false })
+    @IsEmail({}, { message: 'Contact email must be a valid email address' })
+    @IsOptional()
+    contactEmail?: string;
+
+    @ApiProperty({ example: '+254123456789', required: false })
+    @IsString()
+    @IsOptional()
+    contactPhone?: string;
+
+    @ApiProperty({ example: 'John Doe', required: false })
+    @IsString()
+    @IsOptional()
+    contactName?: string;
+
+    @ApiProperty({ example: 'https://link-to-logo.png', required: false })
+    @IsString()
+    @IsOptional()
+    logoUrl?: string;
+
+    @ApiProperty({ example: 'UUID of chapter', required: false })
+    @Transform(({ value }) => value === '' ? null : value)
+    @IsUUID()
+    @IsOptional()
+    chapterId?: string;
+}

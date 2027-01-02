@@ -33,6 +33,8 @@ import MembershipCard from "@/components/molecules/MembershipCard";
 import { useAuth } from "@/context/auth-context";
 import Link from "next/link";
 import toast from "react-hot-toast";
+import { UpgradePromptCard } from "@/components/molecules/upgrade-prompt-card";
+import { hasMemberDirectoryAccess } from "@/lib/membership-access";
 
 interface MemberProfile {
     id: string;
@@ -58,6 +60,7 @@ interface MemberProfile {
     businessName?: string;
     businessRole?: string;
     businessProfileLink?: string;
+    businessId?: string | null;
     connectionPreference?: string;
     connectionCount?: number;
     interests?: { name: string }[];
@@ -74,7 +77,7 @@ const TIER_BADGES: Record<string, { label: string; classes: string }> = {
 export default function MemberProfilePage() {
     const params = useParams();
     const router = useRouter();
-    const { user } = useAuth();
+    const { user, isLoading: authLoading } = useAuth();
     const id = params.id as string;
 
     const [member, setMember] = useState<MemberProfile | null>(null);
@@ -87,9 +90,14 @@ export default function MemberProfilePage() {
     const [sendError, setSendError] = useState<string | null>(null);
 
     const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
+    const isOwner = user?.id === id;
+    const canAccessDirectory = hasMemberDirectoryAccess(
+        user?.communityTier,
+        Boolean(user?.systemRole && user.systemRole !== "COMMUNITY_MEMBER"),
+    );
 
     const openModal = () => {
-        if (user?.communityTier === 'FREE') {
+        if (!canAccessDirectory) {
             setIsUpgradeModalOpen(true);
             return;
         }
@@ -105,6 +113,14 @@ export default function MemberProfilePage() {
     };
 
     const [disconnecting, setDisconnecting] = useState(false);
+
+    const handleViewBusinessProfile = () => {
+        if (!member?.businessId) {
+            toast.error("This member has not published a business profile yet.");
+            return;
+        }
+        router.push(`/dashboard/business-center/${member.businessId}`);
+    };
 
     const handleRemoveConnection = async () => {
         if (!status?.connectionId) return;
@@ -143,6 +159,12 @@ export default function MemberProfilePage() {
     };
 
     useEffect(() => {
+        if (authLoading || !user) return;
+        if (!canAccessDirectory && !isOwner) {
+            setLoading(false);
+            return;
+        }
+
         const fetchProfile = async () => {
             try {
                 const [profileRes, statusRes] = await Promise.all([
@@ -161,12 +183,10 @@ export default function MemberProfilePage() {
         if (id) {
             fetchProfile();
         }
-    }, [id]);
+    }, [id, user, authLoading, canAccessDirectory, isOwner]);
 
     const isStaff = user?.systemRole !== "COMMUNITY_MEMBER";
     const isProfileComplete = isStaff || user?.flags?.includes("PROFILE_COMPLETED");
-    const isOwner = user?.id === id;
-
     if (isOwner && !isProfileComplete) {
         return (
             <div className="flex h-[calc(100vh-80px)] w-full flex-col items-center justify-center bg-background p-6">
@@ -227,6 +247,22 @@ export default function MemberProfilePage() {
                         </button>
                     </div>
                 </div>
+            </div>
+        );
+    }
+
+    if (authLoading || (loading && !canAccessDirectory && !isOwner)) {
+        return (
+            <div className="flex h-[calc(100vh-80px)] w-full items-center justify-center bg-background">
+                <Loader2 className="h-12 w-12 animate-spin text-tatt-lime" />
+            </div>
+        );
+    }
+
+    if (!canAccessDirectory && !isOwner) {
+        return (
+            <div className="p-4 lg:p-8">
+                <UpgradePromptCard currentTier={user?.communityTier || "FREE"} />
             </div>
         );
     }
@@ -339,7 +375,7 @@ export default function MemberProfilePage() {
                                                             </>
                                                         )}
                                                     </button>
-                                                    <button onClick={() => router.push("/dashboard/messages")} className="flex-1 md:flex-none px-6 py-2.5 bg-background border border-border text-foreground font-bold rounded-lg text-sm hover:bg-surface transition-all justify-center gap-2 flex items-center cursor-pointer shrink-0">
+                                                    <button onClick={() => router.push(`/dashboard/messages?tab=messages&connectionId=${status.connectionId}`)} className="flex-1 md:flex-none px-6 py-2.5 bg-background border border-border text-foreground font-bold rounded-lg text-sm hover:bg-surface transition-all justify-center gap-2 flex items-center cursor-pointer shrink-0">
                                                         <Mail className="h-5 w-5" /> Message
                                                     </button>
                                                 </>
@@ -515,7 +551,11 @@ export default function MemberProfilePage() {
                                 <p className="text-xs text-tatt-gray leading-relaxed mb-4">
                                     As a Kiongozi member, this enterprise receives premium placement and priority partnership matchmaking within the network.
                                 </p>
-                                <button className="w-full py-2.5 bg-foreground text-background rounded-lg text-sm font-bold hover:brightness-125 transition-all outline-none">
+                                <button
+                                    type="button"
+                                    onClick={handleViewBusinessProfile}
+                                    className="w-full py-2.5 bg-foreground text-background rounded-lg text-sm font-bold hover:brightness-125 transition-all outline-none cursor-pointer active:scale-95 focus:outline-none focus:ring-2 focus:ring-tatt-lime"
+                                >
                                     View Business Profile
                                 </button>
                             </div>

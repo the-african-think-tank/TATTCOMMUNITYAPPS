@@ -893,7 +893,7 @@ export default function SettingsPage() {
     const handleSaveBusiness = async () => {
         setSavingBusiness(true);
         try {
-            await api.post("/business-directory/profile-managed", businessData);
+            await api.patch("/business-directory/profile-managed", businessData);
             toast.success("Business profile saved and published!");
         } catch (error: any) {
             toast.error(error?.response?.data?.message || "Failed to save business profile.");

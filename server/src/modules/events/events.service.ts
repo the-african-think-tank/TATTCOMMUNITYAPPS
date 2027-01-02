@@ -11,7 +11,7 @@ import { Chapter } from '../chapters/entities/chapter.entity';
 import { CreateEventDto } from './dto/create-event.dto';
 import { RegisterEventDto } from './dto/register-event.dto';
 import { SystemRole, CommunityTier, AccountFlags } from '../iam/enums/roles.enum';
-import { Op } from 'sequelize';
+import { Op, type WhereOptions } from 'sequelize';
 import Stripe from 'stripe';
 import { MailService } from '../../common/mail/mail.service';
 import { NotificationsService } from '../notifications/services/notifications.service';
@@ -19,6 +19,22 @@ import { SystemSettingsService } from '../system-settings/system-settings.servic
 import { NotificationType } from '../notifications/entities/notification.entity';
 import { BroadcastsService } from '../notifications/services/broadcasts.service';
 import { BroadcastAudience } from '../notifications/entities/broadcast.entity';
+import { hasEventTierAccess } from '../iam/utils/membership-access';
+
+export function calculateMemberEventPrice(
+    basePrice: number,
+    tier: CommunityTier,
+    eventType: EventType,
+): number {
+    if (
+        [CommunityTier.IMANI, CommunityTier.KIONGOZI].includes(tier) &&
+        eventType === EventType.WORKSHOP
+    ) {
+        return 0;
+    }
+
+    return basePrice * 0.75;
+}
 
 @Injectable()
 export class EventsService {
@@ -39,6 +55,12 @@ export class EventsService {
 
     private async getStripe() {
         return this.settingsService.getStripeInstance();
+    }
+
+    private validateEventTimeRange(dto: CreateEventDto) {
+        if (dto.endDateTime && new Date(dto.endDateTime) <= new Date(dto.dateTime)) {
+            throw new BadRequestException('Event end date and time must be after the start date and time.');
+        }
     }
 
     /**
@@ -74,14 +96,38 @@ export class EventsService {
         if (!allowedRoles.includes(admin.systemRole) && !admin.flags?.includes(AccountFlags.CAN_ACCESS_EVENTS)) {
             throw new ForbiddenException('Only Org admins, content admins, and regional admins can create events.');
         }
+        this.validateEventTimeRange(dto);
 
         if (admin.systemRole === SystemRole.REGIONAL_ADMIN) {
-            if (!admin.chapterId) {
+            const chapterConditions: WhereOptions[] = [
+                { regionalManagerId: admin.id },
+                { associateRegionalDirectorId: admin.id },
+            ];
+            if (admin.chapterId) {
+                chapterConditions.unshift({ id: admin.chapterId });
+            }
+
+            const assignedChapters = await Chapter.findAll({
+                attributes: ['id'],
+                where: { [Op.or]: chapterConditions },
+            });
+            const assignedChapterIds = new Set(assignedChapters.map(chapter => chapter.id));
+            const requestedChapterId = dto.locations?.[0]?.chapterId;
+
+            if (requestedChapterId && !assignedChapterIds.has(requestedChapterId)) {
+                throw new ForbiddenException('You can only create events for a chapter assigned to you.');
+            }
+
+            const chapterId = requestedChapterId
+                || (admin.chapterId && assignedChapterIds.has(admin.chapterId) ? admin.chapterId : undefined)
+                || (assignedChapters.length === 1 ? assignedChapters[0].id : undefined);
+
+            if (!chapterId) {
                 throw new BadRequestException('Regional admin is not associated with any chapter.');
             }
             dto.isForAllMembers = false;
             dto.locations = [{
-                chapterId: admin.chapterId,
+                chapterId,
                 address: dto.locations?.[0]?.address || 'TBD',
             }];
         }
@@ -90,9 +136,11 @@ export class EventsService {
             title: dto.title,
             description: dto.description,
             dateTime: new Date(dto.dateTime),
+            endDateTime: dto.endDateTime ? new Date(dto.endDateTime) : null,
             timezone: dto.timezone || 'America/Los_Angeles',
             type: dto.type,
             imageUrl: dto.imageUrl,
+            externalEventUrl: dto.externalEventUrl || null,
             isForAllMembers: dto.isForAllMembers,
             targetMembershipTiers: dto.targetMembershipTiers,
             basePrice: dto.basePrice || 0,
@@ -126,6 +174,7 @@ export class EventsService {
         if (!allowedRoles.includes(admin.systemRole) && !admin.flags?.includes(AccountFlags.CAN_ACCESS_EVENTS)) {
             throw new ForbiddenException('Only Org admins, content admins, and regional admins can update events.');
         }
+        this.validateEventTimeRange(dto);
 
         const event = await this.eventRepo.findByPk(id, {
             include: [{ model: EventChapter, as: 'locations' }],
@@ -151,9 +200,15 @@ export class EventsService {
             title: dto.title,
             description: dto.description,
             dateTime: new Date(dto.dateTime),
+            ...(dto.endDateTime !== undefined && {
+                endDateTime: dto.endDateTime ? new Date(dto.endDateTime) : null,
+            }),
             timezone: dto.timezone || 'America/Los_Angeles',
             type: dto.type,
             imageUrl: dto.imageUrl,
+            ...(dto.externalEventUrl !== undefined && {
+                externalEventUrl: dto.externalEventUrl || null,
+            }),
             isForAllMembers: dto.isForAllMembers,
             targetMembershipTiers: dto.targetMembershipTiers,
             basePrice: dto.basePrice || 0,
@@ -246,7 +301,11 @@ export class EventsService {
     async getEvents(viewer: User, upcoming?: boolean, limit?: number, chapterId?: string, archived?: string) {
         const where: any = {};
         if (upcoming) {
-            where.dateTime = { [Op.gt]: new Date() };
+            const now = new Date();
+            where[Op.or] = [
+                { endDateTime: { [Op.gt]: now } },
+                { endDateTime: null, dateTime: { [Op.gt]: now } },
+            ];
         }
 
         const isOrgAdmin = viewer?.systemRole && [SystemRole.SUPERADMIN, SystemRole.ADMIN, SystemRole.CONTENT_ADMIN].includes(viewer.systemRole as SystemRole);
@@ -265,7 +324,7 @@ export class EventsService {
             where.isArchived = false;
         }
 
-        const globalChapter = await Chapter.findOne({ where: { code: '1007' } });
+        const globalChapter = await Chapter.findOne({ where: { code: '1007' }, attributes: ['id'] });
         const globalChapterId = globalChapter?.id;
 
         let targetChapterId: string | null = null;
@@ -275,60 +334,32 @@ export class EventsService {
             }
         }
 
-        if (isRegionalAdmin && viewer?.chapterId) {
-            if (chapterId === 'chapter' || targetChapterId === viewer.chapterId) {
-                // Strictly local chapter events
-                where.id = {
-                    [Op.in]: this.eventRepo.sequelize.literal(
-                        `(SELECT "eventId" FROM "event_chapters" WHERE "chapterId" = '${viewer.chapterId}')`
-                    )
-                };
-            } else if (chapterId === 'global') {
-                // Strictly global events
-                if (globalChapterId) {
-                    where[Op.or] = [
-                        { isForAllMembers: true },
-                        {
-                            id: {
-                                [Op.in]: this.eventRepo.sequelize.literal(
-                                    `(SELECT "eventId" FROM "event_chapters" WHERE "chapterId" = '${globalChapterId}')`
-                                )
-                            }
-                        }
-                    ];
-                } else {
-                    where.isForAllMembers = true;
-                }
-            } else {
-                // Both local chapter events AND global events (exclude other chapters' local events)
-                const allowedChapterIds = [viewer.chapterId, ...(globalChapterId ? [globalChapterId] : [])];
-                const chapterIdListSql = allowedChapterIds.map(id => `'${id}'`).join(',');
-                where[Op.or] = [
-                    { isForAllMembers: true },
-                    {
-                        id: {
-                            [Op.in]: this.eventRepo.sequelize.literal(
-                                `(SELECT "eventId" FROM "event_chapters" WHERE "chapterId" IN (${chapterIdListSql}))`
-                            )
-                        }
-                    }
-                ];
+        const isGlobalFilter = chapterId === 'global' || Boolean(globalChapterId && chapterId === globalChapterId);
+        if (isRegionalAdmin) {
+            const assignedChapter = await Chapter.findOne({
+                where: {
+                    [Op.or]: [
+                        { regionalManagerId: viewer.id },
+                        { associateRegionalDirectorId: viewer.id },
+                    ],
+                },
+                attributes: ['id'],
+            });
+            const assignedChapterId = assignedChapter?.id || viewer.chapterId;
+            if (targetChapterId && assignedChapterId && targetChapterId !== assignedChapterId) {
+                throw new ForbiddenException('You can only view events for your assigned chapter and the Global Chapter.');
             }
-        } else if (chapterId === 'global') {
-            if (globalChapterId) {
-                where[Op.or] = [
-                    { isForAllMembers: true },
-                    {
-                        id: {
-                            [Op.in]: this.eventRepo.sequelize.literal(
-                                `(SELECT "eventId" FROM "event_chapters" WHERE "chapterId" = '${globalChapterId}')`
-                            )
-                        }
-                    }
-                ];
-            } else {
-                where.isForAllMembers = true;
-            }
+
+            const chapterIds = isGlobalFilter
+                ? (globalChapterId ? [globalChapterId] : [])
+                : [assignedChapterId, globalChapterId].filter((id): id is string => Boolean(id));
+            where[Op.or] = await this.getChapterEventVisibilityWhere(chapterIds);
+        } else if (isGlobalFilter) {
+            where[Op.or] = await this.getChapterEventVisibilityWhere(globalChapterId ? [globalChapterId] : []);
+        } else if (targetChapterId) {
+            where[Op.or] = await this.getChapterEventVisibilityWhere(
+                globalChapterId ? [targetChapterId, globalChapterId] : [targetChapterId],
+            );
         }
 
         const include: any[] = [
@@ -336,7 +367,6 @@ export class EventsService {
                 model: EventChapter,
                 as: 'locations',
                 include: [{ model: Chapter, as: 'chapter' }],
-                ...(targetChapterId && !isRegionalAdmin ? { where: { chapterId: targetChapterId }, required: true } : {})
             },
             { model: User, as: 'featuredGuests', attributes: ['id', 'firstName', 'lastName', 'profilePicture'], through: { attributes: [] } },
         ];
@@ -347,6 +377,29 @@ export class EventsService {
             order: [['dateTime', 'ASC']],
             limit: limit && !isNaN(limit) && limit > 0 ? limit : undefined,
         });
+    }
+
+    private async getChapterEventVisibilityWhere(chapterIds: string[]) {
+        const links = chapterIds.length
+            ? await this.eventChapterRepo.findAll({
+                where: { chapterId: { [Op.in]: chapterIds } },
+                attributes: ['eventId'],
+                raw: true,
+            })
+            : [];
+        const eventIds = links.map(link => link.eventId);
+
+        return [
+            { isForAllMembers: true },
+            ...(eventIds.length ? [{ id: { [Op.in]: eventIds } }] : []),
+            {
+                id: {
+                    [Op.notIn]: this.eventRepo.sequelize.literal(
+                        '(SELECT "eventId" FROM "event_chapters")',
+                    ),
+                },
+            },
+        ];
     }
 
     async getEvent(id: string) {
@@ -363,12 +416,13 @@ export class EventsService {
     async register(user: User, eventId: string, dto: RegisterEventDto) {
         const event = await this.getEvent(eventId);
 
-        if (event.isArchived || new Date(event.dateTime) < new Date()) {
+        const eventEndTime = event.endDateTime || event.dateTime;
+        if (event.isArchived || new Date(eventEndTime) < new Date()) {
             throw new BadRequestException('This event has already taken place and is closed for registration.');
         }
 
         if (!event.isForAllMembers) {
-            if (!event.targetMembershipTiers?.includes(user.communityTier)) {
+            if (!hasEventTierAccess(user.communityTier, event.targetMembershipTiers)) {
                 throw new ForbiddenException('This event is restricted to specific membership classes.');
             }
         }
@@ -380,20 +434,11 @@ export class EventsService {
             return { registration: existing, message: 'You are already registered for this event.' };
         }
 
-        let amountToPay = event.basePrice || 0;
-
-        // Apply membership discounts
-        if (user.communityTier === CommunityTier.KIONGOZI) {
-            amountToPay = 0;
-        } else if (user.communityTier === CommunityTier.IMANI) {
-            if (event.type === EventType.WORKSHOP) {
-                amountToPay = 0; // Free Workshops
-            } else if (event.type === EventType.MIXER) {
-                amountToPay = amountToPay * 0.75; // 25% Discount
-            }
-        } else if (user.communityTier === CommunityTier.UBUNTU) {
-            amountToPay = amountToPay * 0.85; // 15% Discount
-        }
+        let amountToPay = calculateMemberEventPrice(
+            Number(event.basePrice || 0),
+            user.communityTier,
+            event.type,
+        );
 
         // Business registration might have extra costs or fixed price
         if (dto.isBusinessRegistration) {

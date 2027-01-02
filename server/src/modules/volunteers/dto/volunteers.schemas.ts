@@ -1,7 +1,8 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ApplicationStatus } from '../entities/volunteer-application.entity';
 import { ActivityStatus } from '../entities/volunteer-activity.entity';
 import { VolunteerGrade } from '../entities/volunteer-stat.entity';
+import { VolunteerWorkMode } from '../entities/volunteer-role.entity';
 
 export class VolunteerRoleSchema {
     @ApiProperty({ format: 'uuid' })
@@ -12,6 +13,9 @@ export class VolunteerRoleSchema {
 
     @ApiProperty({ example: 'Accra, Ghana' })
     location: string;
+
+    @ApiProperty({ enum: VolunteerWorkMode })
+    workMode: VolunteerWorkMode;
 
     @ApiProperty({ example: 4 })
     weeklyHours: number;
@@ -35,6 +39,23 @@ export class VolunteerRoleSchema {
 
     @ApiProperty()
     isActive: boolean;
+
+    @ApiProperty()
+    isDraft: boolean;
+}
+
+export class VolunteerRolesPageSchema {
+    @ApiProperty({ type: [VolunteerRoleSchema] })
+    data: VolunteerRoleSchema[];
+
+    @ApiProperty()
+    total: number;
+
+    @ApiProperty()
+    page: number;
+
+    @ApiProperty()
+    totalPages: number;
 }
 
 export class VolunteerApplicationSchema {
@@ -59,6 +80,9 @@ export class VolunteerApplicationSchema {
     @ApiProperty({ required: false })
     questionsForAdmin?: string;
 
+    @ApiPropertyOptional()
+    serviceAreaInterest?: string;
+
     @ApiProperty({ required: false })
     interviewTime?: Date;
 
@@ -69,6 +93,12 @@ export class VolunteerApplicationSchema {
 export class VolunteerActivitySchema {
     @ApiProperty({ format: 'uuid' })
     id: string;
+
+    @ApiProperty({ format: 'uuid' })
+    chapterId: string;
+
+    @ApiPropertyOptional({ format: 'uuid', nullable: true })
+    assignedToId: string | null;
 
     @ApiProperty({ example: 'Organize Chapter Meetup' })
     title: string;
@@ -115,6 +145,15 @@ export class TrainingResourceSchema {
 
     @ApiProperty({ type: [String] })
     mediaUrls: string[];
+
+    @ApiPropertyOptional({ type: 'array', items: { type: 'object', properties: { title: { type: 'string' }, url: { type: 'string', format: 'uri' } } } })
+    items: { title: string; url: string }[];
+
+    @ApiPropertyOptional()
+    isCompleted?: boolean;
+
+    @ApiPropertyOptional()
+    isAssigned?: boolean;
 }
 
 export class VolunteerMessageResponseSchema {

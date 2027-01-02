@@ -26,7 +26,7 @@ export class StoreController {
     // ─── STATS ─────────────────────────────────────────────────────────────────
 
     @ApiOperation({ summary: 'Get store dashboard stats' })
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @Get('stats')
     getStats() { return this.storeService.getDashboardStats(); }
 
@@ -65,7 +65,7 @@ export class StoreController {
     @ApiQuery({ name: 'status', required: false })
     @ApiQuery({ name: 'page', required: false })
     @ApiQuery({ name: 'limit', required: false })
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @Get('products')
     getProducts(
         @Query('search') search?: string,
@@ -78,14 +78,14 @@ export class StoreController {
     }
 
     @ApiOperation({ summary: 'Get a product by ID' })
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @Get('products/:id')
     getProduct(@Param('id', ParseUUIDPipe) id: string) {
         return this.storeService.getProductById(id);
     }
 
     @ApiOperation({ summary: 'Create a new product' })
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @Post('products')
     @HttpCode(HttpStatus.CREATED)
     createProduct(@Body() dto: CreateProductDto) {
@@ -93,21 +93,21 @@ export class StoreController {
     }
 
     @ApiOperation({ summary: 'Update a product' })
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @Patch('products/:id')
     updateProduct(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateProductDto) {
         return this.storeService.updateProduct(id, dto);
     }
 
     @ApiOperation({ summary: 'Adjust product stock' })
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @Patch('products/:id/stock')
     adjustStock(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AdjustStockDto) {
         return this.storeService.adjustStock(id, dto);
     }
 
     @ApiOperation({ summary: 'Delete a product (soft delete)' })
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @Delete('products/:id')
     deleteProduct(@Param('id', ParseUUIDPipe) id: string) {
         return this.storeService.deleteProduct(id);
@@ -116,7 +116,7 @@ export class StoreController {
     // ─── VARIANTS ──────────────────────────────────────────────────────────────
 
     @ApiOperation({ summary: 'Add a variant to a product' })
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @Post('products/:id/variants')
     @HttpCode(HttpStatus.CREATED)
     addVariant(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CreateVariantDto) {
@@ -124,7 +124,7 @@ export class StoreController {
     }
 
     @ApiOperation({ summary: 'Update variant stock' })
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @Patch('variants/:variantId/stock')
     updateVariantStock(
         @Param('variantId', ParseUUIDPipe) variantId: string,
@@ -134,7 +134,7 @@ export class StoreController {
     }
 
     @ApiOperation({ summary: 'Delete a variant' })
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @Delete('variants/:variantId')
     deleteVariant(@Param('variantId', ParseUUIDPipe) variantId: string) {
         return this.storeService.deleteVariant(variantId);

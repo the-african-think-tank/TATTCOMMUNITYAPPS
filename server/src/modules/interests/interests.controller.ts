@@ -22,7 +22,7 @@ export class InterestsController {
     @ApiResponse({ status: 201, description: 'Interest created successfully.', type: InterestSchema })
     @ApiResponse({ status: 403, description: 'Insufficient role.' })
     @UseGuards(JwtAuthGuard, RolesGuard)
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @Post()
     @HttpCode(HttpStatus.CREATED)
     async create(@Body() createInterestDto: CreateInterestDto) {
@@ -43,7 +43,7 @@ export class InterestsController {
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Update a professional interest (Admin only)' })
     @UseGuards(JwtAuthGuard, RolesGuard)
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @Patch(':id')
     async update(@Param('id') id: string, @Body() dto: CreateInterestDto) {
         return this.interestsService.updateInterest(id, dto);
@@ -52,7 +52,7 @@ export class InterestsController {
     @ApiBearerAuth()
     @ApiOperation({ summary: 'Delete a professional interest (Admin only)' })
     @UseGuards(JwtAuthGuard, RolesGuard)
-    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN)
+    @Roles(SystemRole.ADMIN, SystemRole.SUPERADMIN, SystemRole.CONTENT_ADMIN)
     @Delete(':id')
     async remove(@Param('id') id: string) {
         return this.interestsService.deleteInterest(id);

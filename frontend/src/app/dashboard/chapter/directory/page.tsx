@@ -2,6 +2,7 @@
 
 import { useAuth } from "@/context/auth-context";
 import api from "@/services/api";
+import { useAssignedChapterId } from "@/hooks/use-assigned-chapter-id";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Loader2, ArrowLeft, Users } from "lucide-react";
@@ -9,6 +10,7 @@ import type { ChapterDetail, ChapterMembersResponse } from "@/types/chapter";
 
 export default function ChapterDirectoryPage() {
   const { user } = useAuth();
+  const { chapterId, isLoading: isResolvingChapter } = useAssignedChapterId();
   const [chapter, setChapter] = useState<ChapterDetail | null>(null);
   const [membersRes, setMembersRes] = useState<ChapterMembersResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -16,7 +18,8 @@ export default function ChapterDirectoryPage() {
   const [search, setSearch] = useState("");
 
   useEffect(() => {
-    if (!user?.id || !user.chapterId) {
+    if (!user?.id || isResolvingChapter) return;
+    if (!chapterId) {
       setLoading(false);
       setError("You are not assigned to a chapter.");
       return;
@@ -26,8 +29,8 @@ export default function ChapterDirectoryPage() {
       setError(null);
       try {
         const [chapterRes, membersResData] = await Promise.all([
-          api.get<ChapterDetail>(`/chapters/${user.chapterId}`),
-          api.get<ChapterMembersResponse>(`/chapters/${user.chapterId}/members`),
+          api.get<ChapterDetail>(`/chapters/${chapterId}`),
+          api.get<ChapterMembersResponse>(`/chapters/${chapterId}/members`),
         ]);
         setChapter(chapterRes.data);
         setMembersRes(membersResData.data);
@@ -44,7 +47,7 @@ export default function ChapterDirectoryPage() {
       }
     };
     fetchData();
-  }, [user?.id, user?.chapterId]);
+  }, [user?.id, chapterId, isResolvingChapter]);
 
   const filteredMembers = membersRes?.members.filter((m) => {
     if (!search.trim()) return true;

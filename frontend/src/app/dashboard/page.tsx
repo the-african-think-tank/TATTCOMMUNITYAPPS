@@ -9,6 +9,7 @@ import {
     useVolunteerStats,
 } from "@/hooks/use-queries";
 import api from "@/services/api";
+import { useAssignedChapterId } from "@/hooks/use-assigned-chapter-id";
 import { useEffect, useState } from "react";
 import {
     Calendar as CalendarIcon,
@@ -33,6 +34,8 @@ import {
 import Link from "next/link";
 import MembershipCard from "@/components/molecules/MembershipCard";
 import { MemberBenefits } from "@/components/organisms/member-benefits";
+import { UpgradeReminderModal } from "@/components/molecules/upgrade-reminder-modal";
+import { hasTierAccess } from "@/lib/membership-access";
 
 const safeDate = (dateStr: string) => {
     try {
@@ -45,8 +48,10 @@ const safeDate = (dateStr: string) => {
 
 export default function DashboardPage() {
     const { user } = useAuth();
+    const { chapterId } = useAssignedChapterId();
     const [partnerships, setPartnerships] = useState<any[]>([]);
     const [loadingPartnerships, setLoadingPartnerships] = useState(true);
+    const [upgradePromptOpen, setUpgradePromptOpen] = useState(false);
 
     useEffect(() => {
         const fetchPartnerships = async () => {
@@ -77,11 +82,16 @@ export default function DashboardPage() {
         ? [...eventsData].sort((a, b) => new Date(a.dateTime).getTime() - new Date(b.dateTime).getTime())
         : [];
 
-    const chapterEvents = user?.chapterId
-        ? allUpcoming.filter((e) => e.locations?.some((l: any) => l.chapterId === user.chapterId))
-        : allUpcoming;
+    const chapterEvents = allUpcoming.filter((event) => {
+        const isGlobalEvent = event.isForAllMembers ||
+            !event.locations?.length ||
+            event.locations.some((location: any) => location.chapter?.code === "1007");
+        return isGlobalEvent || Boolean(
+            chapterId && event.locations?.some((location: any) => location.chapterId === chapterId),
+        );
+    });
 
-    const dashboardEvents = (chapterEvents.length > 0 ? chapterEvents : allUpcoming).slice(0, 2);
+    const dashboardEvents = chapterEvents.slice(0, 2);
 
     const isUserVolunteer =
         user?.flags?.includes("VOLUNTEER") ||
@@ -104,6 +114,9 @@ export default function DashboardPage() {
     const firstName = user?.firstName || "Member";
 
     const tier = user?.communityTier || "FREE";
+    const hasPartnerAccess =
+        hasTierAccess(tier, "UBUNTU") ||
+        Boolean(user?.systemRole && user.systemRole !== "COMMUNITY_MEMBER");
     const displayTierName =
         tier === "KIONGOZI"
             ? "Kiongozi Business"
@@ -270,13 +283,13 @@ export default function DashboardPage() {
                                     <div
                                         key={p.id}
                                         className={`relative flex items-center gap-4 p-4 rounded-xl border transition-all group ${
-                                            p.isLocked
+                                            p.isLocked || !hasPartnerAccess
                                                 ? "bg-background border-border"
                                                 : "bg-surface border-border hover:border-tatt-lime hover:shadow-sm"
                                         }`}
                                     >
                                         {/* Logo */}
-                                        <div className={`size-12 rounded-lg border border-border flex items-center justify-center overflow-hidden shrink-0 ${p.isLocked ? "grayscale opacity-60" : "bg-background"}`}>
+                                        <div className={`size-12 rounded-lg border border-border flex items-center justify-center overflow-hidden shrink-0 ${p.isLocked || !hasPartnerAccess ? "grayscale opacity-60" : "bg-background"}`}>
                                             {p.logoUrl ? (
                                                 <img src={p.logoUrl} alt={p.name} className="size-full object-cover" />
                                             ) : (
@@ -287,8 +300,8 @@ export default function DashboardPage() {
                                         {/* Info */}
                                         <div className="flex-1 min-w-0">
                                             <div className="flex items-center gap-2">
-                                                <h4 className={`font-bold text-sm truncate ${p.isLocked ? "text-tatt-gray" : "text-foreground"}`}>{p.name}</h4>
-                                                {p.isLocked && <Lock size={11} className="text-tatt-gray shrink-0" />}
+                                                <h4 className={`font-bold text-sm truncate ${p.isLocked || !hasPartnerAccess ? "text-tatt-gray" : "text-foreground"}`}>{p.name}</h4>
+                                                {(p.isLocked || !hasPartnerAccess) && <Lock size={11} className="text-tatt-gray shrink-0" />}
                                             </div>
                                             <p className="text-[11px] text-tatt-gray mt-0.5 line-clamp-1 font-medium leading-snug">{p.description}</p>
                                             <span className="mt-1.5 inline-block text-[9px] font-black uppercase tracking-widest text-tatt-lime">{p.category}</span>
@@ -296,7 +309,24 @@ export default function DashboardPage() {
 
                                         {/* CTA */}
                                         <div className="shrink-0">
-                                            {p.isLocked ? (
+                                            {p.isLocked || !hasPartnerAccess ? (
+                                                !hasPartnerAccess ? (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setUpgradePromptOpen(true)}
+                                                        className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide border border-border bg-surface text-foreground hover:bg-foreground hover:text-background transition-all"
+                                                    >
+                                                        Upgrade to View Details
+                                                    </button>
+                                                ) : (
+                                                    <Link
+                                                        href="/dashboard/upgrade"
+                                                        className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide border border-border bg-surface text-foreground hover:bg-foreground hover:text-background transition-all"
+                                                    >
+                                                        Upgrade Tier to View Details
+                                                    </Link>
+                                                )
+                                            ) : (
                                                 <div className="flex flex-col items-end gap-1.5">
                                                     <Link
                                                         href={`/dashboard/partnerships/${p.id}`}
@@ -304,22 +334,20 @@ export default function DashboardPage() {
                                                     >
                                                         View Details
                                                     </Link>
-                                                    <Link href="/dashboard/upgrade" className="text-[9px] font-bold text-tatt-gray hover:text-tatt-lime transition-colors underline uppercase tracking-wider">
-                                                        Upgrade to unlock
-                                                    </Link>
+                                                    <a
+                                                        href={p.redemptionLink || `/dashboard/partnerships/${p.id}`}
+                                                        target={p.redemptionLink ? "_blank" : undefined}
+                                                        rel={p.redemptionLink ? "noopener noreferrer" : undefined}
+                                                        className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide bg-tatt-lime text-tatt-black hover:brightness-105 transition-all shadow-sm"
+                                                    >
+                                                        Access Benefit
+                                                    </a>
                                                 </div>
-                                            ) : (
-                                                <Link
-                                                    href={`/dashboard/partnerships/${p.id}`}
-                                                    className="px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide bg-tatt-lime text-tatt-black hover:brightness-105 transition-all shadow-sm"
-                                                >
-                                                    Access Benefit
-                                                </Link>
                                             )}
                                         </div>
 
                                         {/* Locked overlay shimmer */}
-                                        {p.isLocked && (
+                                        {(p.isLocked || !hasPartnerAccess) && (
                                             <div className="absolute inset-0 rounded-xl bg-gradient-to-r from-transparent via-white/5 to-transparent pointer-events-none" />
                                         )}
                                     </div>
@@ -393,6 +421,10 @@ export default function DashboardPage() {
                     </div>
                 </div>
             </div>
+            <UpgradeReminderModal
+                isOpen={upgradePromptOpen}
+                onClose={() => setUpgradePromptOpen(false)}
+            />
         </div>
     );
 }

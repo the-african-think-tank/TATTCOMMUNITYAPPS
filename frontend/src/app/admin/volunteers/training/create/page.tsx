@@ -3,10 +3,8 @@
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { 
-    ChevronLeft, 
     ChevronRight, 
     BookOpen, 
-    FileText, 
     Video, 
     Link as LinkIcon,
     Plus, 
@@ -25,10 +23,13 @@ export default function CreateTrainingResourcePage() {
     const [formData, setFormData] = useState({
         title: "",
         content: "",
-        mediaUrls: [] as string[]
+        mediaUrls: [] as string[],
+        items: [] as { title: string; url: string }[]
     });
 
     const [newMediaUrl, setNewMediaUrl] = useState("");
+    const [newItemTitle, setNewItemTitle] = useState("");
+    const [newItemUrl, setNewItemUrl] = useState("");
 
     const handleAddMedia = () => {
         if (!newMediaUrl.trim()) return;
@@ -47,6 +48,48 @@ export default function CreateTrainingResourcePage() {
         setFormData(prev => ({
             ...prev,
             mediaUrls: prev.mediaUrls.filter(u => u !== url)
+        }));
+    };
+
+    const handleAddItem = () => {
+        const title = newItemTitle.trim();
+        const url = newItemUrl.trim();
+        let parsedUrl: URL;
+        try {
+            parsedUrl = new URL(url);
+        } catch {
+            toast.error("Enter a valid Google Drive link.");
+            return;
+        }
+
+        if (!title) {
+            toast.error("Add a title for this module item.");
+            return;
+        }
+        if (
+            parsedUrl.protocol !== "https:" ||
+            (parsedUrl.hostname !== "drive.google.com" && parsedUrl.hostname !== "docs.google.com")
+        ) {
+            toast.error("Module item links must be from Google Drive.");
+            return;
+        }
+        if (formData.items.some((item) => item.url === url)) {
+            toast.error("This Google Drive link is already in the module.");
+            return;
+        }
+
+        setFormData(prev => ({
+            ...prev,
+            items: [...prev.items, { title, url }]
+        }));
+        setNewItemTitle("");
+        setNewItemUrl("");
+    };
+
+    const handleRemoveItem = (url: string) => {
+        setFormData(prev => ({
+            ...prev,
+            items: prev.items.filter(item => item.url !== url)
         }));
     };
 
@@ -121,6 +164,44 @@ export default function CreateTrainingResourcePage() {
                                     rows={12}
                                 ></textarea>
                             </div>
+                        </section>
+
+                        <section className="space-y-4 rounded-2xl border border-border bg-surface p-6">
+                            <div>
+                                <h3 className="text-sm font-black uppercase tracking-widest text-foreground">Module items</h3>
+                                <p className="mt-1 text-xs text-tatt-gray">Add Google Drive files volunteers should review.</p>
+                            </div>
+                            <div className="space-y-3">
+                                {formData.items.map((item) => (
+                                    <div key={item.url} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-background p-3">
+                                        <div className="min-w-0">
+                                            <p className="truncate text-sm font-bold text-foreground">{item.title}</p>
+                                            <a href={item.url} target="_blank" rel="noreferrer" className="block truncate text-xs text-tatt-gray hover:text-tatt-lime">{item.url}</a>
+                                        </div>
+                                        <button type="button" onClick={() => handleRemoveItem(item.url)} aria-label={`Remove ${item.title}`} className="shrink-0 text-tatt-gray hover:text-red-500">
+                                            <X size={16} />
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                            <div className="grid gap-3 sm:grid-cols-2">
+                                <input
+                                    value={newItemTitle}
+                                    onChange={(event) => setNewItemTitle(event.target.value)}
+                                    className="min-w-0 rounded-xl border border-border bg-background p-3 text-sm text-foreground outline-none focus:border-tatt-lime"
+                                    placeholder="Item title"
+                                />
+                                <input
+                                    value={newItemUrl}
+                                    onChange={(event) => setNewItemUrl(event.target.value)}
+                                    onKeyDown={(event) => event.key === "Enter" && handleAddItem()}
+                                    className="min-w-0 rounded-xl border border-border bg-background p-3 text-sm text-foreground outline-none focus:border-tatt-lime"
+                                    placeholder="Google Drive URL"
+                                />
+                            </div>
+                            <button type="button" onClick={handleAddItem} className="inline-flex items-center gap-2 rounded-xl border border-border px-4 py-2 text-xs font-bold text-foreground hover:border-tatt-lime">
+                                <Plus size={14} /> Add module item
+                            </button>
                         </section>
                     </div>
 

@@ -3,6 +3,11 @@ import { User } from '../../iam/entities/user.entity';
 import { Chapter } from '../../chapters/entities/chapter.entity';
 import { VolunteerApplication } from './volunteer-application.entity';
 
+export enum VolunteerWorkMode {
+    REMOTE = 'REMOTE',
+    IN_PERSON = 'IN_PERSON',
+}
+
 @Table({
     tableName: 'volunteer_roles',
     timestamps: true,
@@ -27,6 +32,13 @@ export class VolunteerRole extends Model<VolunteerRole> {
         allowNull: false,
     })
     location: string;
+
+    @Column({
+        type: DataType.ENUM(...Object.values(VolunteerWorkMode)),
+        allowNull: false,
+        defaultValue: VolunteerWorkMode.IN_PERSON,
+    })
+    workMode: VolunteerWorkMode;
 
     @ForeignKey(() => Chapter)
     @Column({
@@ -88,6 +100,13 @@ export class VolunteerRole extends Model<VolunteerRole> {
         defaultValue: true,
     })
     isActive: boolean;
+
+    @Column({
+        type: DataType.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+    })
+    isDraft: boolean;
 
     @Column({
         type: DataType.STRING,

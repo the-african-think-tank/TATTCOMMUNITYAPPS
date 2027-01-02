@@ -5,7 +5,7 @@ import api from "@/services/api";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Loader2, ArrowLeft, ExternalLink, Lock, FileText, PlayCircle } from "lucide-react";
+import { Loader2, ArrowLeft, ExternalLink, Lock, FileText, PlayCircle, ArrowRight } from "lucide-react";
 import type { ResourceDetail } from "@/types/resources";
 import { analytics } from "@/lib/analytics";
 
@@ -17,6 +17,8 @@ export default function ResourceDetailPage() {
   const [resource, setResource] = useState<ResourceDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isAccessRestricted, setIsAccessRestricted] = useState(false);
+  const [requiredTier, setRequiredTier] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user?.id || !id) {
@@ -26,6 +28,8 @@ export default function ResourceDetailPage() {
     const fetchDetail = async () => {
       setLoading(true);
       setError(null);
+      setIsAccessRestricted(false);
+      setRequiredTier(null);
       try {
         const { data } = await api.get<{ data: ResourceDetail }>(`/resources/${id}`);
         setResource(data?.data ?? null);
@@ -41,6 +45,9 @@ export default function ResourceDetailPage() {
         const status = res?.status;
         const msg = res?.data?.message;
         if (status === 403) {
+          setIsAccessRestricted(true);
+          const tierMatch = typeof msg === "string" ? msg.match(/Upgrade to (FREE|UBUNTU|IMANI|KIONGOZI) to unlock\./i) : null;
+          setRequiredTier(tierMatch?.[1]?.toUpperCase() ?? null);
           setError(typeof msg === "string" ? msg : "Your membership tier does not include access to this resource.");
         } else {
           setError(typeof msg === "string" ? msg : "Failed to load resource.");
@@ -101,12 +108,23 @@ export default function ResourceDetailPage() {
             <Lock className="h-14 w-14 mx-auto text-tatt-gray mb-4" />
             <h2 className="text-xl font-bold text-foreground mb-2">Access restricted</h2>
             <p className="text-tatt-gray mb-6">{error}</p>
-            <Link
-              href="/dashboard/resources"
-              className="inline-flex items-center gap-2 text-tatt-lime font-medium hover:underline"
-            >
-              <ArrowLeft className="h-4 w-4" /> Back to Resources
-            </Link>
+            <div className="flex flex-col sm:flex-row justify-center items-center gap-4">
+              {isAccessRestricted && (
+                <Link
+                  href="/dashboard/upgrade"
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-tatt-lime px-6 py-3 font-black text-tatt-black hover:brightness-105 transition-all"
+                >
+                  {requiredTier ? `Upgrade to ${requiredTier.charAt(0) + requiredTier.slice(1).toLowerCase()}` : "Upgrade Membership"}
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              )}
+              <Link
+                href="/dashboard/resources"
+                className="inline-flex items-center gap-2 text-tatt-lime font-medium hover:underline"
+              >
+                <ArrowLeft className="h-4 w-4" /> Back to Resources
+              </Link>
+            </div>
           </div>
         )}
 

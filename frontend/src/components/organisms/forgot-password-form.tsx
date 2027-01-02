@@ -7,8 +7,10 @@ import { useState } from "react";
 import { AuthButton } from "@/components/atoms/auth-button";
 import { LoginField } from "@/components/molecules/login-field";
 import api from "@/services/api";
+import axios from "axios";
 import Link from "next/link";
 import { Mail, ArrowLeft, CheckCircle2 } from "lucide-react";
+import toast from "react-hot-toast";
 
 const forgotPasswordSchema = z.object({
     email: z.string().email("Invalid email address"),
@@ -19,7 +21,6 @@ type ForgotPasswordFormData = z.infer<typeof forgotPasswordSchema>;
 export function ForgotPasswordForm() {
     const [isLoading, setIsLoading] = useState(false);
     const [isSubmitted, setIsSubmitted] = useState(false);
-    const [error, setError] = useState<string | null>(null);
 
     const {
         register,
@@ -31,13 +32,14 @@ export function ForgotPasswordForm() {
 
     const onSubmit = async (data: ForgotPasswordFormData) => {
         setIsLoading(true);
-        setError(null);
         try {
             await api.post("/auth/password/forgot", data);
             setIsSubmitted(true);
-        } catch (err: any) {
-            console.error("Forgot password error:", err);
-            setError(err.response?.data?.message || "Failed to send reset email. Please try again.");
+        } catch (err: unknown) {
+            const responseMessage = axios.isAxiosError<{ message?: string }>(err)
+                ? err.response?.data?.message
+                : undefined;
+            toast.error(responseMessage || "Failed to send reset email. Please try again.");
         } finally {
             setIsLoading(false);
         }
@@ -76,12 +78,6 @@ export function ForgotPasswordForm() {
                     Enter your email address and we&apos;ll send you a link to reset your password.
                 </p>
             </header>
-
-            {error && (
-                <div className="mt-6 rounded-lg bg-red-50 p-4 text-sm text-red-600">
-                    {error}
-                </div>
-            )}
 
             <form className="mt-10 space-y-6" onSubmit={handleSubmit(onSubmit)}>
                 <LoginField

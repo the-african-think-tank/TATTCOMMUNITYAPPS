@@ -7,6 +7,7 @@ const TAB_LABELS: Record<EventFilterTab, string> = {
     WORKSHOP: "Regional Workshops",
     EVENT: "Strategy Intensives",
     MIXER: "Community Mixers",
+    PARTNER_EVENT: "Partner Events",
 };
 
 type EventFilterTabsProps = {
@@ -26,7 +27,7 @@ export function EventFilterTabs({
     viewMode = "grid",
     onViewModeChange,
 }: EventFilterTabsProps) {
-    const tabs: EventFilterTab[] = ["ALL", "WORKSHOP", "EVENT", "MIXER"];
+    const tabs: EventFilterTab[] = ["ALL", "WORKSHOP", "EVENT", "MIXER", "PARTNER_EVENT"];
 
     return (
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">

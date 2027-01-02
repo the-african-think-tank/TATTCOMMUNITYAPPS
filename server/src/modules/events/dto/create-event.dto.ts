@@ -1,4 +1,4 @@
-import { IsString, IsEnum, IsArray, IsDateString, IsBoolean, IsOptional, ValidateNested, IsUUID } from 'class-validator';
+import { IsString, IsEnum, IsArray, IsDateString, IsBoolean, IsOptional, ValidateNested, IsUUID, IsUrl } from 'class-validator';
 import { Type } from 'class-transformer';
 import { EventType } from '../enums/event-type.enum';
 import { CommunityTier } from '../../iam/enums/roles.enum';
@@ -21,12 +21,20 @@ export class CreateEventDto {
     @IsDateString()
     dateTime: string;
 
+    @IsDateString()
+    @IsOptional()
+    endDateTime?: string | null;
+
     @IsEnum(EventType)
     type: EventType;
 
     @IsString()
     @IsOptional()
     imageUrl?: string;
+
+    @IsUrl({ require_protocol: true })
+    @IsOptional()
+    externalEventUrl?: string | null;
 
     @IsString()
     @IsOptional()

@@ -84,7 +84,7 @@ export function RegionalDirectorDashboard({ initialChapterId, isSuperAdminView }
         durationMonths: 6,
         location: "Hybrid",
         description: "",
-        skillsRequired: "",
+        requiredSkills: "",
         openUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
     });
     const [isCreatingRole, setIsCreatingRole] = useState(false);
@@ -200,9 +200,10 @@ export function RegionalDirectorDashboard({ initialChapterId, isSuperAdminView }
                 durationMonths: Number(roleForm.durationMonths),
                 location: roleForm.location,
                 description: roleForm.description.trim(),
+                responsibilities: [],
                 openUntil: roleForm.openUntil,
-                skillsRequired: roleForm.skillsRequired
-                    ? roleForm.skillsRequired.split(',').map(s => s.trim()).filter(Boolean)
+                requiredSkills: roleForm.requiredSkills
+                    ? roleForm.requiredSkills.split(',').map(s => s.trim()).filter(Boolean)
                     : [],
                 isActive: true
             });
@@ -214,7 +215,7 @@ export function RegionalDirectorDashboard({ initialChapterId, isSuperAdminView }
                 durationMonths: 6,
                 location: "Hybrid",
                 description: "",
-                skillsRequired: "",
+                requiredSkills: "",
                 openUntil: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]
             });
             fetchDashboardOverview();
@@ -927,8 +928,8 @@ export function RegionalDirectorDashboard({ initialChapterId, isSuperAdminView }
                                 </label>
                                 <input
                                     type="text"
-                                    value={roleForm.skillsRequired}
-                                    onChange={(e) => setRoleForm({ ...roleForm, skillsRequired: e.target.value })}
+                                    value={roleForm.requiredSkills}
+                                    onChange={(e) => setRoleForm({ ...roleForm, requiredSkills: e.target.value })}
                                     placeholder="e.g. Event Coordination, Mentorship, Communication"
                                     className="w-full h-10 px-4 rounded-xl bg-background border border-border text-foreground text-xs sm:text-sm outline-none focus:border-tatt-lime"
                                 />
@@ -1147,11 +1148,11 @@ export function RegionalDirectorDashboard({ initialChapterId, isSuperAdminView }
                         </div>
 
                         {/* Required Skills */}
-                        {selectedRole.skillsRequired && selectedRole.skillsRequired.length > 0 && (
+                        {selectedRole.requiredSkills && selectedRole.requiredSkills.length > 0 && (
                             <div className="space-y-2">
                                 <h4 className="text-xs font-semibold uppercase tracking-wider text-tatt-gray">Required Skills</h4>
                                 <div className="flex flex-wrap gap-1.5">
-                                    {selectedRole.skillsRequired.map((skill: string, idx: number) => (
+                                    {selectedRole.requiredSkills.map((skill: string, idx: number) => (
                                         <span key={idx} className="px-2.5 py-1 rounded-lg bg-background border border-border text-xs text-foreground font-medium">
                                             {skill}
                                         </span>

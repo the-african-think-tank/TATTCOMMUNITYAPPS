@@ -36,23 +36,23 @@ export const UpgradePromptCard: React.FC<UpgradePromptCardProps> = ({
                             <span>Unlock Full Community Access</span>
                         </div>
                         <h3 className="text-2xl md:text-3xl font-black text-white tracking-tight">
-                            Upgrade to <span className="text-tatt-lime">Ubuntu</span> & Expand Your Impact
+                            Upgrade to <span className="text-tatt-lime">Ubuntu</span> & Grow Your Network
                         </h3>
                         <p className="text-zinc-400 text-sm md:text-base leading-relaxed">
-                            Free accounts have view-only access. Upgrade your membership to unlock direct member messaging, verified Member ID credentials, exclusive partner discounts, and chapter voting rights.
+                            Sankofa includes chapter events, community forums, newsletters, and the resource library. Ubuntu adds member directory and networking access, the job board, and TATT partner benefits.
                         </p>
                         <div className="flex flex-wrap items-center gap-y-2 gap-x-5 pt-1 text-xs font-semibold text-zinc-300">
                             <span className="flex items-center gap-1.5">
                                 <CheckCircle2 className="h-4 w-4 text-tatt-lime" />
-                                Verified Member ID
+                                Member Directory
                             </span>
                             <span className="flex items-center gap-1.5">
                                 <CheckCircle2 className="h-4 w-4 text-tatt-lime" />
-                                Direct 1-on-1 Networking
+                                Job Board Access
                             </span>
                             <span className="flex items-center gap-1.5">
                                 <CheckCircle2 className="h-4 w-4 text-tatt-lime" />
-                                Exclusive Partner Deals
+                                Partner Benefits
                             </span>
                         </div>
                     </div>
@@ -89,7 +89,7 @@ export const UpgradePromptCard: React.FC<UpgradePromptCardProps> = ({
                             Ready to accelerate your leadership and business?
                         </h4>
                         <p className="text-xs text-tatt-gray max-w-xl">
-                            Upgrade from Ubuntu to <strong className="text-foreground">Imani ($49.99/mo)</strong> for priority directory placement, chapter voting rights, and exclusive access to executive roundtables.
+                            Upgrade from Ubuntu to <strong className="text-foreground">Imani ($49.99/mo)</strong> for mentorship, Thrive workshops, the full training library, members-only networking events, and career mobility support.
                         </p>
                     </div>
                     <Link
@@ -121,7 +121,7 @@ export const UpgradePromptCard: React.FC<UpgradePromptCardProps> = ({
                             Reach the pinnacle of community influence
                         </h4>
                         <p className="text-xs text-tatt-gray max-w-xl">
-                            Step up to <strong className="text-foreground">Kiongozi ($74.99/mo)</strong> for advisory board representation, VIP event seating, unlimited organization job posts, and global partner features.
+                            Step up to <strong className="text-foreground">Kiongozi ($74.99/mo)</strong> for business promotion, free Mixer vendor tables, complimentary job and staffing posts, and BizGuider coaching.
                         </p>
                     </div>
                     <Link

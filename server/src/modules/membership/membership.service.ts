@@ -17,6 +17,12 @@ import { BroadcastsService } from '../notifications/services/broadcasts.service'
 import { BroadcastAudience } from '../notifications/entities/broadcast.entity';
 import { StripeCatalogService } from '../billing/stripe/services/stripe-catalog.service';
 
+export function calculateMembershipGrowthRate(current: number, previous: number): string {
+    if (previous === 0) return current === 0 ? '0%' : '—';
+    const rate = ((current - previous) / previous) * 100;
+    return `${rate >= 0 ? '+' : ''}${rate.toFixed(1)}%`;
+}
+
 @Injectable()
 export class MembershipService implements OnApplicationBootstrap {
     private readonly logger = new Logger(MembershipService.name);
@@ -61,17 +67,23 @@ export class MembershipService implements OnApplicationBootstrap {
                 tagline: 'Join the community and connect with the African diaspora',
                 monthlyPrice: 0,
                 yearlyPrice: 0,
-                features: ['Access to chapter events', 'Basic community forums', 'Newsletter updates'],
+                features: [
+                    'Access to chapter events',
+                    'Basic community forums',
+                    'Newsletter updates',
+                    'Premium Resource Library',
+                    '25% off TATT Events',
+                ],
                 isPopular: false,
                 stripeMonthlyPriceId: null,
                 stripeYearlyPriceId: null,
                 hasYearlyDiscount: false,
                 accessControls: [
-                    { title: 'Free Vendor Tables', subtitle: 'Exhibition and sales opportunities', enabled: false },
-                    { title: 'Pitch Event Access', subtitle: 'Priority invitation to funding sessions', enabled: false },
-                    { title: 'Talent Access', subtitle: 'Recruitment and networking priority', enabled: false },
-                    { title: 'TATT Job Board', subtitle: 'Exclusive Talent Matchmaking', enabled: false },
-                    { title: 'Premium Resource Library', subtitle: 'Research, Reports & Whitepapers', enabled: true }
+                    { title: 'Free vendor tables', subtitle: 'Exhibition and sales opportunities', enabled: false },
+                    { title: 'Pitch event access', subtitle: 'Priority invitation to funding sessions', enabled: false },
+                    { title: 'Talent access', subtitle: 'Recruitment and networking priority', enabled: false },
+                    { title: 'TATT-U job board', subtitle: 'Exclusive Talent Matchmaking', enabled: false },
+                    { title: 'Premium resource library', subtitle: 'Research, Reports & Whitepapers', enabled: true }
                 ]
             },
             {
@@ -80,17 +92,28 @@ export class MembershipService implements OnApplicationBootstrap {
                 tagline: 'I am because we are',
                 monthlyPrice: 24.99,
                 yearlyPrice: 249.99,
-                features: ['All Free features', 'Exclusive workshops', 'Mentorship program beta access', 'Member directory access'],
+                features: [
+                    'All Sankofa features',
+                    'Member directory & networking',
+                    'Job board access',
+                    'Discounts from TATT business partners',
+                    'Coursera Career Academy license ($399 value for $99)',
+                    'Digital ID card, TATT T-shirt & discounted event access',
+                    'Invitation to the annual Members Appreciation Event',
+                    'Free Vendor Tables',
+                    'Premium Resource Library',
+                    '25% off TATT Events',
+                ],
                 isPopular: true,
                 stripeMonthlyPriceId: process.env.STRIPE_PRICE_UBUNTU_MONTHLY || null,
                 stripeYearlyPriceId: process.env.STRIPE_PRICE_UBUNTU_YEARLY || null,
                 hasYearlyDiscount: true,
                 accessControls: [
-                    { title: 'Free Vendor Tables', subtitle: 'Exhibition and sales opportunities', enabled: true },
-                    { title: 'Pitch Event Access', subtitle: 'Priority invitation to funding sessions', enabled: false },
-                    { title: 'Talent Access', subtitle: 'Recruitment and networking priority', enabled: false },
-                    { title: 'TATT Job Board', subtitle: 'Exclusive Talent Matchmaking', enabled: false },
-                    { title: 'Premium Resource Library', subtitle: 'Research, Reports & Whitepapers', enabled: true }
+                    { title: 'Free vendor tables', subtitle: 'Exhibition and sales opportunities', enabled: true },
+                    { title: 'Pitch event access', subtitle: 'Priority invitation to funding sessions', enabled: false },
+                    { title: 'Talent access', subtitle: 'Recruitment and networking priority', enabled: false },
+                    { title: 'TATT-U job board', subtitle: 'Exclusive Talent Matchmaking', enabled: true },
+                    { title: 'Premium resource library', subtitle: 'Research, Reports & Whitepapers', enabled: true }
                 ]
             },
             {
@@ -99,17 +122,32 @@ export class MembershipService implements OnApplicationBootstrap {
                 tagline: 'Faith in our collective vision',
                 monthlyPrice: 49.99,
                 yearlyPrice: 499.99,
-                features: ['All Ubuntu features', '1-on-1 Mentorship', 'Job board priority access', 'Annual retreat invite'],
+                features: [
+                    'All Ubuntu features',
+                    'Exclusive 1-on-1 mentorship opportunities',
+                    'Free TATT Thrive workshops & master classes',
+                    'Full access to the training & recordings library',
+                    'Members-only networking events',
+                    'Private investment & founder access sessions',
+                    'Priority speaking & panel opportunities',
+                    'Career mobility support: resume coaching, upskilling & placement with Fortune 500 partners',
+                    'Closer access to TATT mentors & leaders',
+                    'Free Vendor Tables',
+                    'Pitch Event Access',
+                    'Talent Access',
+                    'Premium Resource Library',
+                    '25% off TATT Events',
+                ],
                 isPopular: false,
                 stripeMonthlyPriceId: process.env.STRIPE_PRICE_IMANI_MONTHLY || null,
                 stripeYearlyPriceId: process.env.STRIPE_PRICE_IMANI_YEARLY || null,
                 hasYearlyDiscount: true,
                 accessControls: [
-                    { title: 'Free Vendor Tables', subtitle: 'Exhibition and sales opportunities', enabled: true },
-                    { title: 'Pitch Event Access', subtitle: 'Priority invitation to funding sessions', enabled: true },
-                    { title: 'Talent Access', subtitle: 'Recruitment and networking priority', enabled: true },
-                    { title: 'TATT Job Board', subtitle: 'Exclusive Talent Matchmaking', enabled: false },
-                    { title: 'Premium Resource Library', subtitle: 'Research, Reports & Whitepapers', enabled: true }
+                    { title: 'Free vendor tables', subtitle: 'Exhibition and sales opportunities', enabled: true },
+                    { title: 'Pitch event access', subtitle: 'Priority invitation to funding sessions', enabled: true },
+                    { title: 'Talent access', subtitle: 'Recruitment and networking priority', enabled: true },
+                    { title: 'TATT-U job board', subtitle: 'Exclusive Talent Matchmaking', enabled: true },
+                    { title: 'Premium resource library', subtitle: 'Research, Reports & Whitepapers', enabled: true }
                 ]
             },
             {
@@ -118,17 +156,30 @@ export class MembershipService implements OnApplicationBootstrap {
                 tagline: 'Leadership and legacy',
                 monthlyPrice: 74.99,
                 yearlyPrice: 749.99,
-                features: ['All Imani features', 'VIP event seating', 'Shape organizational policy', 'Exclusive mastermind groups'],
+                features: [
+                    'All Imani features',
+                    'Spotlight in the annual business feature',
+                    'Logo placement & brand promotion',
+                    'Free vendor table at every Mixer',
+                    'Free job & staffing posts on the TATT job board',
+                    'Small business coaching & capital-readiness support via BizGuider',
+                    'Free Vendor Tables',
+                    'Pitch Event Access',
+                    'Talent Access',
+                    'TATT Job Board',
+                    'Premium Resource Library',
+                    '25% off TATT Events',
+                ],
                 isPopular: false,
                 stripeMonthlyPriceId: process.env.STRIPE_PRICE_KIONGOZI_MONTHLY || null,
                 stripeYearlyPriceId: process.env.STRIPE_PRICE_KIONGOZI_YEARLY || null,
                 hasYearlyDiscount: true,
                 accessControls: [
-                    { title: 'Free Vendor Tables', subtitle: 'Exhibition and sales opportunities', enabled: true },
-                    { title: 'Pitch Event Access', subtitle: 'Priority invitation to funding sessions', enabled: true },
-                    { title: 'Talent Access', subtitle: 'Recruitment and networking priority', enabled: true },
-                    { title: 'TATT Job Board', subtitle: 'Exclusive Talent Matchmaking', enabled: true },
-                    { title: 'Premium Resource Library', subtitle: 'Research, Reports & Whitepapers', enabled: true }
+                    { title: 'Free vendor tables', subtitle: 'Exhibition and sales opportunities', enabled: true },
+                    { title: 'Pitch event access', subtitle: 'Priority invitation to funding sessions', enabled: true },
+                    { title: 'Talent access', subtitle: 'Recruitment and networking priority', enabled: true },
+                    { title: 'TATT-U job board', subtitle: 'Exclusive Talent Matchmaking', enabled: true },
+                    { title: 'Premium resource library', subtitle: 'Research, Reports & Whitepapers', enabled: true }
                 ]
             }
         ];
@@ -469,6 +520,17 @@ export class MembershipService implements OnApplicationBootstrap {
         const now = new Date();
         const currentMonthStart = new Date(now.getFullYear(), now.getMonth(), 1);
         const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+        const lastMonthLastDay = new Date(now.getFullYear(), now.getMonth(), 0).getDate();
+        const comparisonDay = Math.min(now.getDate(), lastMonthLastDay);
+        const previousPeriodEnd = new Date(
+            now.getFullYear(),
+            now.getMonth() - 1,
+            comparisonDay,
+            now.getHours(),
+            now.getMinutes(),
+            now.getSeconds(),
+            now.getMilliseconds(),
+        );
         const sixMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 5, 1);
 
         const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
@@ -488,6 +550,7 @@ export class MembershipService implements OnApplicationBootstrap {
                     [Sequelize.fn('COUNT', Sequelize.col('id')), 'count']
                 ],
                 where: {
+                    systemRole: SystemRole.COMMUNITY_MEMBER,
                     communityTier: tier,
                     createdAt: { [Op.gte]: sixMonthsAgo }
                 },
@@ -510,38 +573,44 @@ export class MembershipService implements OnApplicationBootstrap {
         }
 
         // Tier counts for current stats cards
-        const ubuntuCount = await this.userRepo.count({ where: { communityTier: CommunityTier.UBUNTU } });
-        const imaniCount = await this.userRepo.count({ where: { communityTier: CommunityTier.IMANI } });
-        const kiongoziCount = await this.userRepo.count({ where: { communityTier: CommunityTier.KIONGOZI } });
-        const freeMembers = await this.userRepo.count({ where: { communityTier: CommunityTier.FREE } });
+        const tierStats = await Promise.all(monitoredTiers.map(async (tier) => {
+            const [memberCount, currentPeriodSignups, previousPeriodSignups] = await Promise.all([
+                this.userRepo.count({
+                    where: { systemRole: SystemRole.COMMUNITY_MEMBER, communityTier: tier }
+                }),
+                this.userRepo.count({
+                    where: {
+                        systemRole: SystemRole.COMMUNITY_MEMBER,
+                        communityTier: tier,
+                        createdAt: { [Op.gte]: currentMonthStart, [Op.lt]: now }
+                    }
+                }),
+                this.userRepo.count({
+                    where: {
+                        systemRole: SystemRole.COMMUNITY_MEMBER,
+                        communityTier: tier,
+                        createdAt: { [Op.gte]: lastMonthStart, [Op.lt]: previousPeriodEnd }
+                    }
+                }),
+            ]);
 
-        // Calculate Total Growth Rate (Current Month vs Last Month)
-        const currentMonthCount = await this.userRepo.count({
-            where: { createdAt: { [Op.gte]: currentMonthStart } }
-        });
-        const lastMonthCount = await this.userRepo.count({
-            where: {
-                createdAt: {
-                    [Op.gte]: lastMonthStart,
-                    [Op.lt]: currentMonthStart
-                }
-            }
-        });
-
-        let totalGrowthRate = "0%";
-        if (lastMonthCount === 0) {
-            totalGrowthRate = currentMonthCount > 0 ? `+${currentMonthCount * 100}%` : "0%";
-        } else {
-            const rate = ((currentMonthCount - lastMonthCount) / lastMonthCount) * 100;
-            totalGrowthRate = `${rate >= 0 ? '+' : ''}${rate.toFixed(1)}%`;
-        }
-
-        // Helper to calculate tier specific rate
-        const calculateRate = (current: number, last: number) => {
-            if (last === 0) return current > 0 ? `+${current * 100}%` : "0%";
-            const rate = ((current - last) / last) * 100;
-            return `${rate >= 0 ? '+' : ''}${rate.toFixed(1)}%`;
-        };
+            return {
+                tier,
+                memberCount,
+                currentPeriodSignups,
+                previousPeriodSignups,
+                growthRate: calculateMembershipGrowthRate(currentPeriodSignups, previousPeriodSignups),
+            };
+        }));
+        const tierStatsByTier = new Map(tierStats.map((stats) => [stats.tier, stats]));
+        const freeMembers = tierStatsByTier.get(CommunityTier.FREE)?.memberCount ?? 0;
+        const ubuntuCount = tierStatsByTier.get(CommunityTier.UBUNTU)?.memberCount ?? 0;
+        const imaniCount = tierStatsByTier.get(CommunityTier.IMANI)?.memberCount ?? 0;
+        const kiongoziCount = tierStatsByTier.get(CommunityTier.KIONGOZI)?.memberCount ?? 0;
+        const totalGrowthRate = calculateMembershipGrowthRate(
+            tierStats.reduce((total, stats) => total + stats.currentPeriodSignups, 0),
+            tierStats.reduce((total, stats) => total + stats.previousPeriodSignups, 0),
+        );
 
         return {
             labels: growthLabels,
@@ -554,10 +623,10 @@ export class MembershipService implements OnApplicationBootstrap {
                 imani: imaniCount,
                 kiongozi: kiongoziCount,
                 activeGrowth: totalGrowthRate,
-                freeRate: calculateRate(tierGrowth[CommunityTier.FREE]?.[5] || 0, tierGrowth[CommunityTier.FREE]?.[4] || 0),
-                ubuntuRate: calculateRate(tierGrowth[CommunityTier.UBUNTU]?.[5] || 0, tierGrowth[CommunityTier.UBUNTU]?.[4] || 0),
-                imaniRate: calculateRate(tierGrowth[CommunityTier.IMANI]?.[5] || 0, tierGrowth[CommunityTier.IMANI]?.[4] || 0),
-                kiongoziRate: calculateRate(tierGrowth[CommunityTier.KIONGOZI]?.[5] || 0, tierGrowth[CommunityTier.KIONGOZI]?.[4] || 0),
+                freeRate: tierStatsByTier.get(CommunityTier.FREE)?.growthRate ?? '0%',
+                ubuntuRate: tierStatsByTier.get(CommunityTier.UBUNTU)?.growthRate ?? '0%',
+                imaniRate: tierStatsByTier.get(CommunityTier.IMANI)?.growthRate ?? '0%',
+                kiongoziRate: tierStatsByTier.get(CommunityTier.KIONGOZI)?.growthRate ?? '0%',
             }
         };
     }

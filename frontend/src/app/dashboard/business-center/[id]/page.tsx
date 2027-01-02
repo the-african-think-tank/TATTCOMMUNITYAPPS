@@ -23,6 +23,7 @@ import Link from "next/link";
 import api from "@/services/api";
 import { toast } from "react-hot-toast";
 import { analytics } from "@/lib/analytics";
+import { useAuth } from "@/context/auth-context";
 
 
 interface BusinessPartner {
@@ -79,34 +80,42 @@ const DetailLogo = ({ src, name }: { src?: string; name: string }) => {
 export default function MemberBusinessDetails() {
   const { id } = useParams();
   const router = useRouter();
+  const { user, isLoading: authLoading } = useAuth();
   const [business, setBusiness] = useState<BusinessPartner | null>(null);
   const [loading, setLoading] = useState(true);
+  const isFreeMember = user?.communityTier === 'FREE';
 
   useEffect(() => {
-    if (id) {
-      fetchBusiness();
-    }
-  }, [id]);
+    if (authLoading || isFreeMember || !id) return;
 
-  const fetchBusiness = async () => {
-    try {
-      setLoading(true);
-      const response = await api.get(`/business-directory/${id}`);
-      setBusiness(response.data);
-      if (response.data) {
-        analytics.trackBusinessViewed(response.data);
+    let active = true;
+    const loadBusiness = async () => {
+      try {
+        const response = await api.get(`/business-directory/${id}`);
+        if (!active) return;
+        setBusiness(response.data);
+        if (response.data) {
+          analytics.trackBusinessViewed(response.data);
+        }
+      } catch (error) {
+        if (!active) return;
+        console.error("Failed to fetch business details:", error);
+        toast.error("Venture details currently unavailable.");
+        router.push("/dashboard/business-center");
+      } finally {
+        if (active) setLoading(false);
       }
-    } catch (error) {
-      console.error("Failed to fetch business details:", error);
-      toast.error("Venture details currently unavailable.");
-      router.push("/dashboard/business-center");
-    } finally {
-      setLoading(false);
-    }
-  };
+    };
+
+    void loadBusiness();
+    return () => {
+      active = false;
+    };
+  }, [authLoading, id, isFreeMember, router]);
 
   const handleRedeem = async () => {
     if (!business) return;
+
     analytics.trackBusinessContactClicked({
       id: business.id,
       name: business.name,
@@ -122,6 +131,28 @@ export default function MemberBusinessDetails() {
     }
   };
 
+  if (isFreeMember) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center p-8 text-center">
+        <h1 className="text-2xl font-black text-foreground mb-3">Upgrade to Access Business Partners</h1>
+        <p className="text-tatt-gray max-w-lg mb-6">
+          Business details and partner perks are available to paid members. Upgrade your membership to continue.
+        </p>
+        <Link href="/dashboard/upgrade" className="bg-tatt-lime text-tatt-black px-6 py-3 rounded-xl font-black uppercase tracking-widest text-xs">
+          View Membership Plans
+        </Link>
+      </div>
+    );
+  }
+
+  if (authLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 gap-4">
+        <div className="size-12 border-4 border-tatt-lime/20 border-t-tatt-lime rounded-full animate-spin"></div>
+        <p className="text-tatt-gray font-bold animate-pulse">Loading membership...</p>
+      </div>
+    );
+  }
 
   if (loading) {
     return (
@@ -192,7 +223,7 @@ export default function MemberBusinessDetails() {
                 onClick={handleRedeem}
                 className="bg-tatt-lime text-tatt-black px-6 py-3.5 rounded-xl font-black uppercase tracking-widest text-xs hover:brightness-110 active:scale-95 transition-all shadow-md shadow-tatt-lime/20 flex items-center gap-2 whitespace-nowrap cursor-pointer self-stretch sm:self-auto justify-center"
               >
-                Visit Website
+                {isFreeMember ? 'Upgrade to Access' : 'Visit Website'}
                 <ExternalLink size={15} strokeWidth={2.5} />
               </button>
             )}
@@ -241,7 +272,7 @@ export default function MemberBusinessDetails() {
                onClick={handleRedeem}
                className="relative z-10 bg-tatt-black text-white hover:bg-tatt-lime hover:text-tatt-black px-6 py-3.5 rounded-xl font-black text-[10px] uppercase tracking-widest transition-all shadow-md active:scale-95 whitespace-nowrap cursor-pointer shrink-0 self-stretch md:self-auto"
             >
-               Redeem Community Perk
+               {isFreeMember ? 'Upgrade to Redeem' : 'Redeem Community Perk'}
             </button>
           </section>
 

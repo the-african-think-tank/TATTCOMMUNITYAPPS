@@ -1,8 +1,11 @@
 import { Module, MiddlewareConsumer, NestModule } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { ScheduleModule } from '@nestjs/schedule';
+import { SentryModule } from '@sentry/nestjs/setup';
+import { SentryGlobalFilter } from '@sentry/nestjs/setup';
 import { DatabaseModule } from './core/database/database.module';
+import { SentryMonitoringModule } from './common/sentry/sentry.module';
 import { IamModule } from './modules/iam/iam.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { ChaptersModule } from './modules/chapters/chapters.module';
@@ -38,6 +41,8 @@ import { CountriesModule } from './modules/countries/countries.module';
             envFilePath: '.env',
             expandVariables: true,
         }),
+        SentryModule.forRoot(),
+        SentryMonitoringModule,
         ScheduleModule.forRoot(),
         ThrottlerModule.forRoot([{
             ttl: 60000,
@@ -73,6 +78,10 @@ import { CountriesModule } from './modules/countries/countries.module';
     ],
     controllers: [],
     providers: [
+        {
+            provide: APP_FILTER,
+            useClass: SentryGlobalFilter,
+        },
         {
             provide: APP_GUARD,
             useClass: ThrottlerGuard,

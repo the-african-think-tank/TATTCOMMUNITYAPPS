@@ -9,6 +9,7 @@ import { usePathname } from "next/navigation";
 
 const rolePermissions: Record<string, string[]> = {
     "/admin": ["SUPERADMIN", "ADMIN", "REGIONAL_ADMIN", "CONTENT_ADMIN", "SALES", "MODERATOR"],
+    "/admin/members": ["SUPERADMIN", "ADMIN", "REGIONAL_ADMIN"],
     "/admin/org-management": ["SUPERADMIN", "ADMIN"],
     "/admin/regional-chapters": ["SUPERADMIN", "ADMIN", "REGIONAL_ADMIN"],
     "/admin/feed-moderation": ["SUPERADMIN", "ADMIN", "MODERATOR"],
@@ -18,7 +19,9 @@ const rolePermissions: Record<string, string[]> = {
     "/admin/partnerships": ["SUPERADMIN", "ADMIN", "CONTENT_ADMIN"],
     "/admin/membership-center": ["SUPERADMIN", "ADMIN", "CONTENT_ADMIN"],
     "/admin/jobs": ["SUPERADMIN", "ADMIN", "CONTENT_ADMIN", "MODERATOR"],
+    "/admin/business-directory": ["SUPERADMIN", "ADMIN", "MODERATOR"],
     "/admin/messages": ["SUPERADMIN", "ADMIN", "REGIONAL_ADMIN", "CONTENT_ADMIN", "SALES", "MODERATOR"],
+    "/admin/support-center": ["SUPERADMIN", "ADMIN", "REGIONAL_ADMIN", "CONTENT_ADMIN", "MODERATOR"],
     "/admin/revenue": ["SUPERADMIN"],
     "/admin/sales-inventory": ["SUPERADMIN", "ADMIN", "CONTENT_ADMIN", "SALES"],
     "/admin/resources": ["SUPERADMIN", "ADMIN", "CONTENT_ADMIN"],
@@ -53,7 +56,10 @@ export default function AdminGuard({ children }: { children: React.ReactNode }) 
                 // find the most specific route match
                 const matchedRoute = Object.keys(rolePermissions)
                     .sort((a, b) => b.length - a.length)
-                    .find(route => pathname === route || (pathname?.startsWith(route + "/")));
+                    .find(route => {
+                        if (route === "/admin") return pathname === "/admin";
+                        return pathname === route || Boolean(pathname?.startsWith(route + "/"));
+                    });
                 
                 if (matchedRoute) {
                     const permissionsList = rolePermissions[matchedRoute];

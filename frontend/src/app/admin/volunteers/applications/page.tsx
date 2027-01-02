@@ -23,6 +23,7 @@ import {
 import api from "@/services/api";
 import toast from "react-hot-toast";
 import { useAuth } from "@/context/auth-context";
+import { useAssignedChapterId } from "@/hooks/use-assigned-chapter-id";
 
 interface Application {
     id: string;
@@ -50,6 +51,7 @@ interface Application {
 export default function ApplicationsPage() {
     const { user } = useAuth();
     const isRegionalAdmin = user?.systemRole === 'REGIONAL_ADMIN';
+    const { chapterId: assignedChapterId, isLoading: isResolvingChapter } = useAssignedChapterId();
 
     const [applications, setApplications] = useState<Application[]>([]);
     const [selectedApp, setSelectedApp] = useState<Application | null>(null);
@@ -73,6 +75,10 @@ export default function ApplicationsPage() {
     };
 
     const fetchApplications = async () => {
+        if (!user || (isRegionalAdmin && (isResolvingChapter || !assignedChapterId))) {
+            setLoading(false);
+            return;
+        }
         setLoading(true);
         try {
             const { data } = await api.get(`/volunteers/admin/applications`, {
@@ -81,7 +87,7 @@ export default function ApplicationsPage() {
                     limit: 10,
                     search: search || undefined,
                     status: 'PENDING',
-                    chapterId: isRegionalAdmin ? user?.chapterId : undefined
+                    chapterId: isRegionalAdmin ? assignedChapterId : undefined
                 }
             });
             setApplications(data.data);
@@ -97,7 +103,7 @@ export default function ApplicationsPage() {
 
     useEffect(() => {
         fetchApplications();
-    }, [page, search, isRegionalAdmin, user?.chapterId]);
+    }, [page, search, isRegionalAdmin, assignedChapterId, isResolvingChapter, user?.id]);
 
     const handleAction = async (id: string, action: 'approve' | 'reject') => {
         const loadingToast = toast.loading(`${action === 'approve' ? 'Approving' : 'Rejecting'} application...`);

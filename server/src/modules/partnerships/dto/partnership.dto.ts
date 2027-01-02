@@ -97,6 +97,14 @@ export class CreatePartnershipDto {
     @IsString()
     redemptionLink: string;
 
+    @ApiPropertyOptional({
+        description: 'Instructions for members to follow when navigating the redemption website.',
+        example: 'Open the link, choose Member Login, and enter your TATT-U ID at checkout.',
+    })
+    @IsOptional()
+    @IsString()
+    redemptionInstructions?: string;
+
     @ApiProperty({
         description: 'Full name of the primary contact person at the partner organisation.',
         example: 'John Mensah',

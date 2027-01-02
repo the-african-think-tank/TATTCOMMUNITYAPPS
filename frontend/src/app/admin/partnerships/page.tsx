@@ -49,6 +49,7 @@ interface Partnership {
     website?: string;
     buttonLabel?: string;
     redemptionLink?: string;
+    redemptionInstructions?: string;
     contactName?: string;
     contactPosition?: string;
     quotaReset: 'MONTHLY' | 'ANNUAL';
@@ -90,6 +91,7 @@ export default function PartnershipsPage() {
         contactPosition: "",
         buttonLabel: "Claim Benefit",
         redemptionLink: "",
+        redemptionInstructions: "",
         quotaReset: "MONTHLY" as "MONTHLY" | "ANNUAL",
         tierQuotas: { "UBUNTU": 0 } as Record<string, number | null>,
         fullPrice: 0,
@@ -190,6 +192,7 @@ export default function PartnershipsPage() {
                 contactPosition: partner.contactPosition || "",
                 buttonLabel: partner.buttonLabel || "Claim Benefit",
                 redemptionLink: partner.redemptionLink || "",
+                redemptionInstructions: partner.redemptionInstructions || "",
                 quotaReset: partner.quotaReset || "MONTHLY",
                 tierQuotas: partner.tierQuotas || {},
                 fullPrice: partner.fullPrice || 0,
@@ -894,6 +897,16 @@ export default function PartnershipsPage() {
                                                         onChange={(e) => setFormData({...formData, redemptionLink: e.target.value})}
                                                         className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder:text-white/20 focus:ring-2 focus:ring-tatt-lime outline-none transition-all font-bold" 
                                                         placeholder="https://api.partner.com/v1/redeem"
+                                                    />
+                                                </div>
+                                                <div className="md:col-span-2 space-y-2">
+                                                    <label className="text-[10px] font-black uppercase tracking-widest text-white/50 px-1">Website Navigation Instructions</label>
+                                                    <textarea
+                                                        value={formData.redemptionInstructions || ""}
+                                                        onChange={(e) => setFormData({...formData, redemptionInstructions: e.target.value})}
+                                                        rows={4}
+                                                        className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-sm text-white placeholder:text-white/20 focus:ring-2 focus:ring-tatt-lime outline-none transition-all font-medium resize-y"
+                                                        placeholder="Explain what members should do after opening the redemption link..."
                                                     />
                                                 </div>
                                             </div>

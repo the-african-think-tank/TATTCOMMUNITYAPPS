@@ -45,6 +45,6 @@ END $$;
 -- These are usually handled by sequelize.sync({alter:true}), but let's be safe.
 
 -- 4. Audit Log Entry
-INSERT INTO "system_settings" ("key", "value", "createdAt", "updatedAt")
-VALUES ('last_migration_applied', '20260325-business-directory', NOW(), NOW())
+INSERT INTO "system_settings" ("id", "key", "value", "createdAt", "updatedAt")
+VALUES (gen_random_uuid(), 'last_migration_applied', '20260325-business-directory', NOW(), NOW())
 ON CONFLICT ("key") DO UPDATE SET "value" = '20260325-business-directory', "updatedAt" = NOW();

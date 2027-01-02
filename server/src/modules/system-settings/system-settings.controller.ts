@@ -30,7 +30,7 @@ export class SystemSettingsController {
     }
 
     @Get('telemetry')
-    @Roles(SystemRole.SUPERADMIN, SystemRole.ADMIN)
+    @Roles(SystemRole.SUPERADMIN, SystemRole.ADMIN, SystemRole.CONTENT_ADMIN)
     async getTelemetry(): Promise<{ totalEmailsSent: number; serverTime: string; status: string; error?: string }> {
         try {
             const totalEmails = await this.settingsService.getRawValue('TOTAL_EMAILS_SENT');
@@ -50,13 +50,13 @@ export class SystemSettingsController {
     }
 
     @Get()
-    @Roles(SystemRole.SUPERADMIN, SystemRole.ADMIN)
+    @Roles(SystemRole.SUPERADMIN, SystemRole.ADMIN, SystemRole.CONTENT_ADMIN)
     async findAll() {
         return this.settingsService.findAll();
     }
 
     @Put(':key')
-    @Roles(SystemRole.SUPERADMIN, SystemRole.ADMIN)
+    @Roles(SystemRole.SUPERADMIN, SystemRole.ADMIN, SystemRole.CONTENT_ADMIN)
     async update(
         @Param('key') key: string,
         @Body() body: { value: string; category?: string; description?: string, isSecret?: boolean },
